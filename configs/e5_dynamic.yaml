@@ -1,0 +1,35 @@
+# E5: dynamic workloads.
+threads: 12
+growth:
+  dataset: {kind: ann-benchmarks, name: sift-128-euclidean, data_dir: data}
+  n_chunks: 10
+  n_queries: 1000
+  hnsw: {M: 16, ef_construction: 200}
+  ivf: {nlist: 1024, train_size: 100000}
+  ef: [16, 64]
+  nprobe: [16]
+drift:
+  shifts: [0.0, 0.25, 0.5, 1.0]
+  seeds: [0, 1, 2]
+  n_phases: 5
+  n_per_phase: 40000
+  d: 32
+  n_queries: 1000
+  n_clusters: 32
+  ivf: {nlist: 256}
+  hnsw: {M: 16, ef_construction: 200}
+  nprobe: [8, 32]
+  ef: [32]
+churn:
+  dataset: {kind: ann-benchmarks, name: sift-128-euclidean, data_dir: data}
+  n_live: 200000
+  churn_frac: 0.1
+  cycles: 20
+  eval_every: 4
+  seeds: [0, 1]
+  n_queries: 1000
+  reach_sample: 2000
+  hnsw: {M: 16, ef_construction: 200}
+  ivf: {nlist: 447}
+  ef: [16, 64]
+  nprobe: [16]

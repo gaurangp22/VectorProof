@@ -1,0 +1,191 @@
+{
+  "experiment": "e1_tradeoff",
+  "config": {
+    "dataset": {
+      "kind": "ann-benchmarks",
+      "name": "sift-128-euclidean",
+      "data_dir": "data"
+    },
+    "k": 10,
+    "latency_queries": 2000,
+    "threads": 12,
+    "indexes": [
+      {
+        "kind": "faiss-hnsw",
+        "params": {
+          "M": 16,
+          "ef_construction": 200
+        },
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "budgets": [
+          10,
+          16,
+          24,
+          32,
+          48,
+          64,
+          96,
+          128,
+          192,
+          256,
+          384,
+          512
+        ]
+      },
+      {
+        "kind": "faiss-hnsw",
+        "params": {
+          "M": 8,
+          "ef_construction": 200
+        },
+        "budgets": [
+          16,
+          32,
+          64,
+          128,
+          256,
+          512
+        ]
+      },
+      {
+        "kind": "faiss-hnsw",
+        "params": {
+          "M": 32,
+          "ef_construction": 200
+        },
+        "budgets": [
+          16,
+          32,
+          64,
+          128,
+          256,
+          512
+        ]
+      },
+      {
+        "kind": "usearch-hnsw",
+        "params": {
+          "M": 16,
+          "ef_construction": 200
+        },
+        "budgets": [
+          10,
+          16,
+          32,
+          64,
+          128,
+          256,
+          512
+        ]
+      },
+      {
+        "kind": "faiss-ivfflat",
+        "params": {
+          "nlist": 1024,
+          "train_size": 100000
+        },
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "budgets": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128,
+          256
+        ]
+      },
+      {
+        "kind": "faiss-ivfpq",
+        "params": {
+          "nlist": 1024,
+          "m": 16,
+          "nbits": 8,
+          "train_size": 100000
+        },
+        "budgets": [
+          1,
+          4,
+          16,
+          64,
+          256
+        ]
+      },
+      {
+        "kind": "faiss-ivfpq",
+        "params": {
+          "nlist": 1024,
+          "m": 32,
+          "nbits": 8,
+          "train_size": 100000
+        },
+        "budgets": [
+          1,
+          4,
+          16,
+          64,
+          256
+        ]
+      },
+      {
+        "kind": "faiss-ivfpq",
+        "params": {
+          "nlist": 1024,
+          "m": 64,
+          "nbits": 8,
+          "train_size": 100000
+        },
+        "budgets": [
+          1,
+          4,
+          16,
+          64,
+          256
+        ]
+      },
+      {
+        "kind": "faiss-ivfpq",
+        "params": {
+          "nlist": 1024,
+          "m": 16,
+          "nbits": 8,
+          "train_size": 100000,
+          "refine": 10
+        },
+        "budgets": [
+          4,
+          16,
+          64,
+          256
+        ]
+      },
+      {
+        "kind": "faiss-flat"
+      }
+    ]
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 00:42:10",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 6862.2,
+  "notes": []
+}

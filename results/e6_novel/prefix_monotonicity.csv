@@ -1,0 +1,10 @@
+dataset,check,ef0,ef1,frac_identical_ids,mean_abs_ndis_diff,recall_loop,recall_faiss,frac_identical_cost,restart_overhead_avoided,python_s_resume,python_s_fresh,frac_queries_violating
+sift1m,loop_vs_faiss,16.0,16.0,0.996,0.18,0.7766000000000001,0.7764,,,,,
+sift1m,loop_vs_faiss,128.0,128.0,1.0,0.498,0.9898,0.9898,,,,,
+sift1m,resume_vs_fresh,16.0,128.0,1.0,,,,1.0,0.22678094613293567,1.6387952014338225,1.6997651988640428,
+sift1m,resume_vs_fresh,32.0,256.0,1.0,,,,1.0,0.2000907348419395,3.016428099712357,3.0698918998241425,
+sift1m,resume_vs_fresh,10.0,512.0,1.0,,,,1.0,0.05843559987978663,5.978458498371765,5.888828499475494,
+sift1m,recall_monotone_in_ef,,,,,,,,,,,0.0006
+gauss64-200k,loop_vs_faiss,16.0,16.0,1.0,0.0,0.22266666666666665,0.22266666666666665,,,,,
+gauss64-200k,resume_vs_fresh,16.0,256.0,1.0,,,,1.0,0.110567525652886,1.4814475981984288,1.5095299021340907,
+gauss64-200k,recall_monotone_in_ef,,,,,,,,,,,0.0

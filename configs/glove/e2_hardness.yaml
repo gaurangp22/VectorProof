@@ -1,0 +1,13 @@
+# E2 on GloVe-100: which queries fail, and moment-matched OOD queries.
+output: glove/e2_hardness
+label: glove-100
+dataset: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+threads: 12
+ood_queries: 2000
+indexes:
+  - kind: faiss-hnsw
+    params: {M: 16, ef_construction: 200}
+    budgets: [16, 32, 64]
+  - kind: faiss-ivfflat
+    params: {nlist: 1024}
+    budgets: [4, 16]

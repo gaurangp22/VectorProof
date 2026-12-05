@@ -1,0 +1,8 @@
+# E6c: which FAISS search option breaks prefix-monotonicity (all 10k GloVe queries, every integer ef).
+output: glove/e6c_faiss_variants
+data: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+hnsw: {M: 16, ef_construction: 200}
+ef_min: 10
+ef_max: 128
+loop_check_ef: [16, 64]
+n_control: 100

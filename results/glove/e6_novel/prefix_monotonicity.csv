@@ -1,0 +1,7 @@
+dataset,check,ef0,ef1,frac_identical_ids,mean_abs_ndis_diff,recall_loop,recall_faiss,frac_identical_cost,restart_overhead_avoided,python_s_resume,python_s_fresh,frac_queries_violating
+glove100,loop_vs_faiss,16.0,16.0,1.0,0.0,0.5544000000000001,0.5544000000000001,,,,,
+glove100,loop_vs_faiss,128.0,128.0,1.0,0.0,0.8374000000000001,0.8374000000000001,,,,,
+glove100,resume_vs_fresh,16.0,128.0,1.0,,,,1.0,0.23726703344484792,2.4598216044250876,2.544935702579096,
+glove100,resume_vs_fresh,32.0,256.0,1.0,,,,1.0,0.21084003603928977,5.503717200132087,5.333664998179302,
+glove100,resume_vs_fresh,10.0,512.0,1.0,,,,1.0,0.057003730690552964,8.945531098172069,8.701098502846435,
+glove100,recall_monotone_in_ef,,,,,,,,,,,0.0

@@ -1,0 +1,36 @@
+# E1: recall/latency/memory trade-off on SIFT-1M (10k queries, k=10).
+dataset: {kind: ann-benchmarks, name: sift-128-euclidean, data_dir: data}
+k: 10
+latency_queries: 2000      # single-thread, one-query-at-a-time latency sample
+threads: 12                # for construction and batched throughput
+indexes:
+  - kind: faiss-hnsw
+    params: {M: 16, ef_construction: 200}
+    seeds: [0, 1, 2]       # seed = random insertion order (0 = file order)
+    budgets: [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512]
+  - kind: faiss-hnsw
+    params: {M: 8, ef_construction: 200}
+    budgets: [16, 32, 64, 128, 256, 512]
+  - kind: faiss-hnsw
+    params: {M: 32, ef_construction: 200}
+    budgets: [16, 32, 64, 128, 256, 512]
+  - kind: usearch-hnsw
+    params: {M: 16, ef_construction: 200}
+    budgets: [10, 16, 32, 64, 128, 256, 512]
+  - kind: faiss-ivfflat
+    params: {nlist: 1024, train_size: 100000}
+    seeds: [0, 1, 2]       # k-means seed
+    budgets: [1, 2, 4, 8, 16, 32, 64, 128, 256]
+  - kind: faiss-ivfpq
+    params: {nlist: 1024, m: 16, nbits: 8, train_size: 100000}
+    budgets: [1, 4, 16, 64, 256]
+  - kind: faiss-ivfpq
+    params: {nlist: 1024, m: 32, nbits: 8, train_size: 100000}
+    budgets: [1, 4, 16, 64, 256]
+  - kind: faiss-ivfpq
+    params: {nlist: 1024, m: 64, nbits: 8, train_size: 100000}
+    budgets: [1, 4, 16, 64, 256]
+  - kind: faiss-ivfpq
+    params: {nlist: 1024, m: 16, nbits: 8, train_size: 100000, refine: 10}
+    budgets: [4, 16, 64, 256]
+  - kind: faiss-flat

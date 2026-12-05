@@ -1,0 +1,392 @@
+% VectorProof paper. Build: tectonic main.tex   (or pdflatex + bibtex)
+\documentclass[journal,compsoc]{IEEEtran}
+
+\newif\ifanon
+\anonfalse  % \anontrue for double-blind submission
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{graphicx,booktabs,multirow,xcolor}
+\usepackage{algorithm,algpseudocode}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\usepackage{cite}
+\graphicspath{{figures/}}
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\ef}{\mathit{ef}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Exp}{\mathbb{E}}
+\newcommand{\dist}{\delta}
+\newcommand{\topk}[2]{\operatorname{top}_{#1}(#2)}
+\newcommand{\pp}{\,pp}
+\input{glove_numbers}
+
+\begin{document}
+
+\title{What Mean Recall Hides: Lossless Resumption, Conformal Tail Guarantees, and the Limits of Certification in Approximate Nearest-Neighbour Search}
+
+\ifanon
+\author{Anonymous Author(s)}
+\else
+\author{Gaurang~Pant%
+\IEEEcompsocitemizethanks{\IEEEcompsocthanksitem G.~Pant is with the School of Computer Science and Engineering, Galgotias University, Greater Noida, India.}}
+\fi
+
+\IEEEtitleabstractindextext{%
+\begin{abstract}
+Approximate nearest-neighbour (ANN) indexes are evaluated almost exclusively by \emph{mean} recall. We study recall as a distribution over queries and ask what it takes to make the tail of that distribution small, predictable, and certifiable. Using an independent exact engine as ground truth on SIFT-1M, GloVe-100 and controlled synthetic data, we make four contributions.
+(i)~\emph{Tails.} At a mean recall@10 of 0.967, HNSW still misses more than two of ten neighbours for 2.4\% of SIFT queries, and on GloVe-100 a quarter of queries fail at a mean of 0.83. Raising the budget concentrates the remaining failures in the highest-LID decile (from 26\% to 65\% of failures on SIFT, 17\% to 28\% on GloVe). Ground-truth-free signals identify failing queries with AUROC up to 0.96.
+(ii)~\emph{Lossless resumption.} We prove that layer-0 HNSW search has a \emph{prefix property}: with distinct distances and an unbounded candidate queue, the expansion sequence at $\ef_0$ is a prefix of the sequence at any $\ef_1>\ef_0$. Hence a search can be resumed to a larger $\ef$ with exactly the result and exactly the cost of a fresh search, and per-query recall is monotone in $\ef$. We verify both on FAISS's own graphs on both datasets and identify FAISS's default bounded candidate queue as the cause of the rare monotonicity violations it shows on SIFT (none occur on GloVe). A break-even analysis shows why restart-based escalation, the norm in adaptive search, cannot beat fixed budgets: with restarts no signal-driven policy wins in any of the settings we tested on either dataset ($-0.062$ mean recall for our headline policy on both), whereas with resumption the same signals win in every test split for 9--21\% of settings and cut the failure rate from 11.5\% to 9.0\% at equal cost; a random-escalation control never wins.
+(iii)~\emph{Tail guarantees.} Monotonicity makes the required $\ef$ of a query well defined, so split and Mondrian conformal calibration yield $\Pr(\mathrm{recall}\ge r^*)\ge 1-\alpha$ without modifying the index; risk-binned budgets are cheaper than a single conformal $\ef$ only under resumption, and where the graph cannot reach the target they confine the exact-search fallback to the high-risk bins.
+(iv)~\emph{Certification limits.} Sound exactness certificates for IVF must scan 64\% of SIFT's cells where 1.8\% suffice, and 99\% of GloVe's where 10\% suffice. Progressively stronger bounds, up to the exact point-to-cell distance, do not close the gap, which tracks the local relative contrast of the query.
+All code, configurations and raw per-query results are released.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Approximate nearest neighbour search, vector databases, HNSW, inverted file index, tail reliability, adaptive search, conformal prediction, certification.
+\end{IEEEkeywords}}
+
+\maketitle
+\IEEEdisplaynontitleabstractindextext
+\IEEEpeerreviewmaketitle
+
+% =====================================================================
+\section{Introduction}\label{sec:intro}
+\IEEEPARstart{V}{ector} search sits underneath retrieval-augmented generation, recommendation, de-duplication and semantic caching. Production systems answer it approximately, with graph indexes such as HNSW~\cite{malkov2020hnsw} or partition indexes such as IVF~\cite{sivic2003video,jegou2011pq}, and the community compares them by mean recall at a given throughput~\cite{aumuller2020annb,simhadri2022bigann,simhadri2024bigann}. Mean recall suits throughput benchmarks but says little about reliability. A retrieval-augmented assistant that returns the wrong passages for 2\% of questions fails on those questions regardless of its mean recall.
+
+This paper treats recall as a \emph{distribution over queries} and asks three questions that the mean cannot answer. \emph{Which} queries fail, and can a system tell at query time? Can extra work be \emph{targeted} at those queries so that the tail shrinks faster than under a uniform budget? And can a system \emph{guarantee} a recall level, either probabilistically or exactly?
+
+The second question has a large literature on adaptive early termination~\cite{li2020learned,teofili2025patience,chatzakis2025darth,zhang2025adaef}. In our experiments the answer depends less on the quality of the signal than on what an escalation \emph{costs}, which has received little attention. If a query that looks hard is re-searched from scratch at a larger budget, the first search is wasted, and we show (\cref{sec:breakeven}) that this restart penalty, together with the concavity of the recall--cost curve, makes it very hard for any policy to beat a fixed budget. We then prove that for HNSW the penalty is avoidable: best-first search on the bottom layer has a prefix property, so a search can be resumed to a larger $\ef$ losslessly (\cref{sec:prefix}). The same property makes recall monotone in $\ef$, which is what a distribution-free guarantee on the tail via conformal calibration requires (\cref{sec:conformal}).
+
+For the third question we examine exactness certificates for IVF, where the Voronoi geometry of the partition gives provable lower bounds on the distance to unscanned cells (\cref{sec:cert}). Such certificates are sound but expensive. Tightening the bound all the way to the exact point-to-cell distance does not help, because the margin that must be resolved is the query's local relative contrast~\cite{he2012difficulty}, the same quantity that makes queries hard for graph search.
+
+\textbf{Contributions.}
+\begin{itemize}
+\item \textbf{A tail-first measurement methodology} (\cref{sec:method}): per-query recall against a validated exact engine, failure rates $P(\mathrm{recall}@10<0.8)$ with distribution-free intervals, paired bootstrap comparisons, construction variance kept separate from query sampling, and \emph{budget-matched} evaluation of adaptive policies with a random-escalation control and an oracle.
+\item \textbf{A break-even analysis of escalation} (\cref{prop:breakeven}): with restarts, random escalation lies on or below the fixed-budget curve, and any signal must overcome both the concavity gap and the wasted first stage. Empirically, no signal-driven restart policy beats a fixed budget in our sweeps.
+\item \textbf{Prefix-monotonicity of HNSW search} (\cref{thm:prefix}, \cref{cor:resume,cor:mono}): a proof that resumption is lossless in result and cost and that recall is monotone in $\ef$, a verification on FAISS's graphs, and the identification of FAISS's bounded candidate queue as what breaks the property in practice on SIFT.
+\item \textbf{Resumable escalation and conformal tail guarantees} (\cref{sec:conformal}): with resumption the same signals that lose under restart win robustly; Mondrian-conformal budgets give $\Pr(\mathrm{recall}\ge r^*)\ge1-\alpha$ with no index changes, and are cheaper than a single conformal budget only under resumption.
+\item \textbf{An anatomy of the certification gap} (\cref{sec:cert}) showing, with exact point-to-cell distances, that the gap is a property of the data rather than of the bounds.
+\end{itemize}
+The software, configurations and every per-query result behind the tables and figures are publicly available (\cref{sec:availability}).
+
+% =====================================================================
+\section{Background and Problem Setting}\label{sec:background}
+
+\textbf{Notation.} Let $X\subset\R^d$ be $n$ data points, $q$ a query and $\dist(q,x)=\lVert q-x\rVert_2$. $N_k(q)$ is the set of the $k$ exact nearest neighbours and $A_k(q)$ the set returned by an index. Recall is $R_k(q)=|A_k(q)\cap N_k(q)|/k$. Angular data are L2-normalised, which preserves neighbour rankings since $\lVert x-y\rVert^2=2-2\cos(x,y)$ on the unit sphere. For a finite set $V$ we write $\topk{m}{V}$ for its $m$ points closest to $q$.
+
+\textbf{Tail metrics.} Beyond the mean $\Exp_q[R_k]$ we report the $p$-th percentiles of $R_k$ and the \emph{failure rate} $F_\tau=\Pr_q(R_k(q)<\tau)$, with $\tau=0.8$ for $k=10$ (more than two of ten neighbours missed). Because $R_{10}$ takes eleven values, percentiles move in steps of $0.1$, while failure rates resolve the tail continuously.
+
+\textbf{Cost.} The cost of a search is its number of distance computations, read from the library's own counters. Unlike wall-clock time, it is deterministic and comparable across policies and machines; it dominates query time for in-memory indexes at these dimensions.
+
+\textbf{HNSW.} HNSW~\cite{malkov2020hnsw} descends greedily through sparse upper layers to an entry point $e$ on layer~0 and then runs best-first search with a beam of width $\ef$ (\cref{alg:search}). The upper-layer descent does not depend on $\ef$, so for a given query all searches share $e$.
+
+\begin{algorithm}[t]
+\caption{Layer-0 best-first search (textbook form~\cite{malkov2020hnsw})}\label{alg:search}
+\begin{algorithmic}[1]
+\Require query $q$, entry point $e$, beam width $\ef$
+\State $V\gets\{e\}$; $C\gets\{e\}$ \Comment{visited set; candidate min-heap}
+\State $W\gets\{e\}$ \Comment{result max-heap, $|W|\le\ef$}
+\While{$C\neq\emptyset$}
+  \State $c\gets\arg\min_{u\in C}\dist(q,u)$; $C\gets C\setminus\{c\}$
+  \If{$\dist(q,c)>\max_{w\in W}\dist(q,w)$} \textbf{break} \EndIf
+  \For{each neighbour $u$ of $c$ with $u\notin V$}
+    \State $V\gets V\cup\{u\}$ \Comment{one distance computation}
+    \If{$|W|<\ef$ \textbf{or} $\dist(q,u)<\max_{w\in W}\dist(q,w)$}
+      \State $C\gets C\cup\{u\}$; $W\gets W\cup\{u\}$
+      \If{$|W|>\ef$} remove the farthest point from $W$ \EndIf
+    \EndIf
+  \EndFor
+\EndWhile
+\State \Return $\topk{k}{W}$
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{IVF.} An inverted file partitions $X$ into the Voronoi cells of $L$ $k$-means centroids $c_1,\dots,c_L$ and scans the points of the $\mathit{nprobe}$ cells whose centroids are closest to $q$~\cite{sivic2003video,jegou2011pq}. Product quantisation (PQ)~\cite{jegou2011pq} additionally compresses points into short codes; its distances are approximate.
+
+\textbf{Hardness.} The local intrinsic dimensionality (LID) of a query is estimated from its neighbour distances by maximum likelihood~\cite{levina2004mle,amsaleg2015lid}; relative contrast is $\mathrm{RC}(q)=\Exp_x\dist(q,x)/\dist(q,x_{(1)})$~\cite{he2012difficulty}. Both are known to predict per-query difficulty~\cite{aumuller2019lid,aumuller2021lid}; we use them as ground-truth references.
+
+% =====================================================================
+\section{Related Work}\label{sec:related}
+
+\textbf{Benchmarks and hardness.} ANN-Benchmarks~\cite{aumuller2020annb} and the Big-ANN competitions~\cite{simhadri2022bigann,simhadri2024bigann} established mean recall versus throughput as the standard comparison; surveys such as~\cite{wang2021survey} follow it. Aumüller and Ceccarello~\cite{aumuller2019lid,aumuller2021lid} showed that LID, relative contrast and expansion predict which queries are hard, and used this to build harder workloads. The difficulty of high-dimensional search, through vanishing contrast and hubness, is classical~\cite{beyer1999meaningful,weber1998quantitative,radovanovic2010hubs,he2012difficulty}. We use the same measures to study whether difficulty can be detected at query time \emph{without} ground truth, and what a system can do once it has been detected.
+
+\textbf{Worst-case behaviour of graph search.} Indyk and Xu~\cite{indyk2023worst} construct inputs on which popular graph indexes require linear time. Our results are distributional and make no worst-case claim.
+
+\textbf{Adaptive termination.} Li et~al.~\cite{li2020learned} learn when to stop per query; Teofili and Lin~\cite{teofili2025patience} stop when the result set saturates; DARTH~\cite{chatzakis2025darth} predicts recall during search to meet a declared target; Ada-ef~\cite{zhang2025adaef} chooses $\ef$ per query from the query's distance distribution. These methods act \emph{inside} a single traversal and are evaluated on mean recall per unit work. Our work is complementary to these methods. We analyse the cost model of \emph{escalation between} budgets, prove that HNSW escalation can be lossless, and evaluate on tail metrics against an explicit random control and oracle. In-traversal stoppers can share the single resumable search state that our result provides.
+
+\textbf{Guarantees.} PQR-Search~\cite{loh2026pqr} guarantees per-query recall for an IVF operator via a random rotation inside the index, also under updates. Certify-then-Rectify~\cite{li2026spanners} certifies HNSW results with a calibrated test and recovers failures with a search that reuses computed distances, with a population-level guarantee; it is the closest work to our resumable escalation. Our conformal guarantee is weaker than PQR-Search's (marginal over exchangeable queries rather than per query) but requires no change to the index, and the prefix property gives a short proof that standard HNSW search can be continued with neither result nor cost differing from a fresh search. We use standard split and Mondrian conformal prediction~\cite{vovk2005alrw,lei2018distribution}.
+
+\textbf{Updates.} FreshDiskANN~\cite{singh2021freshdiskann} supports streaming updates on graphs; Xiao et~al.~\cite{xiao2024unreachable} report that repeated HNSW updates leave points unreachable. We measure this effect on a production library under controlled churn.
+
+% =====================================================================
+\section{Theory}\label{sec:theory}
+
+\subsection{The cost of escalation}\label{sec:breakeven}
+Let $R(c)$ denote the fixed-budget curve: the mean recall reached at mean cost $c$ by sweeping $\ef$ (linearly interpolated between grid points). In every curve we measured it is increasing and concave. A \emph{two-stage policy} searches every query at $\ef_0$ (mean cost $c_0$, mean recall $R_0$) and escalates a fraction $f$ of queries, chosen by a signal, to $\ef_1$ (cost $c_1$, recall $R_1$). Let $\bar g$ be the mean recall gain $R_k(q,\ef_1)-R_k(q,\ef_0)$ over all queries and $\bar g_{\mathrm{sel}}$ its mean over the escalated ones.
+
+\begin{proposition}[Break-even]\label{prop:breakeven}
+Assume $R$ is concave and non-decreasing and $(c_0,R_0)$, $(c_1,R_1)$ lie on it.
+\emph{(a) Restart.} If escalated queries are re-searched from scratch, the policy has cost $C=c_0+fc_1$ and recall $R_0+f\bar g_{\mathrm{sel}}$. For random escalation ($\bar g_{\mathrm{sel}}=\bar g$), $R(C)\ge R_0+f\bar g$: random escalation never beats a fixed budget on mean recall.
+\emph{(b) Resumption.} If escalated queries are continued at no extra cost beyond $c_1$, then $C=(1-f)c_0+fc_1$ and again $R(C)\ge R_0+f\bar g$ for random escalation. Any policy beats the fixed budget at its cost if and only if
+\[ f\,(\bar g_{\mathrm{sel}}-\bar g) > R(C)-\big[(1-f)R_0+fR_1\big] \ge 0. \]
+\end{proposition}
+\begin{proof}
+(a) $C=(1-f)c_0+f(c_0+c_1)$, so concavity gives $R(C)\ge(1-f)R(c_0)+fR(c_0+c_1)\ge(1-f)R_0+fR_1=R_0+f\bar g$, using monotonicity for $R(c_0+c_1)\ge R(c_1)=R_1$.
+(b) Concavity directly gives $R(C)\ge(1-f)R_0+fR_1$; the policy's recall is $R_0+f\bar g_{\mathrm{sel}}=(1-f)R_0+fR_1+f(\bar g_{\mathrm{sel}}-\bar g)$.
+\end{proof}
+
+The right-hand side of (b) is the \emph{concavity gap}; under restart a policy must additionally overcome the wasted $fc_0$, which shifts its cost to the right on a curve that flattens. \Cref{prop:breakeven} concerns the mean; tail metrics are not linear in $f$ and are compared empirically. The oracle that escalates by true gain bounds what any signal can achieve.
+
+\subsection{Prefix-monotonicity of HNSW search}\label{sec:prefix}
+Consider two runs of \cref{alg:search} for the same $q$ and entry point, $S_0$ with $\ef_0$ and $S_1$ with $\ef_1>\ef_0$. An \emph{expansion} is one iteration of the outer loop that does not break.
+
+\begin{theorem}[Prefix property]\label{thm:prefix}
+If all distances $\dist(q,x)$, $x\in X$, are distinct, the sequence of nodes expanded by $S_1$ begins with the entire sequence of nodes expanded by $S_0$.
+\end{theorem}
+\begin{proof}
+We show by induction on $t$ that if both runs have expanded the same nodes $c_1,\dots,c_t$ and $S_0$ expands a $(t{+}1)$-th node, then $S_1$ expands the same node next.
+After the same $t$ expansions both runs have visited the same set $V_t=\{e\}\cup\bigcup_{s\le t}\mathcal N(c_s)$, in the same order, because visiting does not depend on $\ef$.
+
+\emph{Invariant 1: $W^{(i)}_t=\topk{\ef_i}{V_t}$.} A visited point enters $W$ unless $W$ is full and the point is farther than all of $W$; when $W$ overflows, its farthest point leaves. By induction over visits, $W$ always holds the $\min(\ef,|V|)$ nearest visited points.
+
+\emph{Invariant 2: $C^{(0)}_t\subseteq C^{(1)}_t$, and every $u\in C^{(1)}_t\setminus C^{(0)}_t$ satisfies $\dist(q,u)>\beta_t$,} where $\beta_t=\max_{w\in W^{(0)}_t}\dist(q,w)$. A point $u$ visited at time $s$ is pushed onto $C^{(i)}$ exactly when $u\in\topk{\ef_i}{V_s\cup\{u\}}$. Since $\topk{\ef_0}{\cdot}\subseteq\topk{\ef_1}{\cdot}$ on the same set, every push in $S_0$ is also a push in $S_1$, and the same nodes have been popped from both, so $C^{(0)}_t\subseteq C^{(1)}_t$. A node pushed in $S_1$ but not in $S_0$ was, at its visit time $s$, outside $\topk{\ef_0}{V_s\cup\{u\}}$, hence farther than $\beta_s$; and $\beta$ is non-increasing as $V$ grows, so $\dist(q,u)>\beta_s\ge\beta_t$.
+
+\emph{Step.} Let $S_0$ pop $c=\arg\min C^{(0)}_t$ and not break, so $\dist(q,c)\le\beta_t$. By Invariant 2, all extra candidates of $S_1$ are farther than $\beta_t\ge\dist(q,c)$, so with distinct distances $c=\arg\min C^{(1)}_t$ as well. $S_1$ does not break on $c$, because by Invariant 1 its break threshold $\max_{W^{(1)}_t}\dist$ is at least $\beta_t$. Both runs then expand $c$ and visit the same new points.
+\end{proof}
+
+\begin{corollary}[Lossless resumption]\label{cor:resume}
+Let $S_0$ stop after $T$ expansions with visited set $V_T$ and stored distances. Initialise a run with beam $\ef_1$ from $W=\topk{\ef_1}{V_T}$ and $C=$ the unexpanded members of $W$, and continue \cref{alg:search}. It returns exactly the result of a fresh run $S_1$ and, in total with $S_0$, computes exactly as many distances as $S_1$.
+\end{corollary}
+\begin{proof}
+By \cref{thm:prefix}, $S_1$ after $T$ expansions has visited $V_T$, holds $W^{(1)}_T=\topk{\ef_1}{V_T}$, and its candidate heap contains the unexpanded members of $W^{(1)}_T$ plus possibly nodes that were admitted earlier but have since been pushed out of $W^{(1)}$. The latter are farther than $\max_{W^{(1)}_T}\dist$, a threshold that never increases; when such a node becomes the heap minimum, every remaining candidate is beyond the threshold, so $S_1$ breaks, while the resumed run breaks at the same moment or finds its heap empty. Hence both runs make the same subsequent expansions. Every distance is computed once, on first visit, so the visit counts agree.
+\end{proof}
+
+\begin{corollary}[Monotone recall]\label{cor:mono}
+Under the assumption of \cref{thm:prefix}, $R_k(q,\ef)$ is non-decreasing in $\ef\ge k$ for every query.
+\end{corollary}
+\begin{proof}
+By \cref{thm:prefix}, $V^{(0)}_{\mathrm{final}}\subseteq V^{(1)}_{\mathrm{final}}$, and each run returns the $k$ nearest of its visited points. If $x\in N_k(q)$ is returned by $S_0$, any visited point closer than $x$ is itself in $N_k(q)$, so at most $k-1$ points of $V^{(1)}_{\mathrm{final}}$ precede $x$ and $S_1$ returns $x$ too.
+\end{proof}
+
+\begin{remark}[Scope]\label{rem:scope}
+The argument needs (i) a fixed entry point, which HNSW's $\ef$-independent upper-layer descent provides; (ii) an unbounded candidate heap; and (iii) distinct distances. Library implementations depart from (ii): FAISS by default caps its candidate queue at $\ef$. \Cref{sec:res:prefix} measures the consequences. Ties (iii) occur on integer-valued data such as SIFT; with a consistent tie-break by identifier the proof goes through unchanged, but the libraries we use do not guarantee such a tie-break. Resumption requires storing the distances of visited points, $O(|V|)$ memory per query.
+\end{remark}
+
+\subsection{Conformal recall budgets}\label{sec:conformal}
+Let $\mathcal G$ be a grid of $\ef$ values and $\ef^*(q)=\min\{\ef\in\mathcal G:R_k(q,\ef)\ge r^*\}$ the smallest budget reaching recall $r^*$ (with $\ef^*=\infty$ if none does). By \cref{cor:mono}, $R_k(q,\ef)\ge r^*\iff\ef\ge\ef^*(q)$, so a budget guarantee is a statement about the distribution of a scalar.
+
+\begin{proposition}[Conformal budget]\label{prop:conformal}
+Let $q_1,\dots,q_m,q$ be exchangeable and $\widehat{\ef}$ the $\lceil(m+1)(1-\alpha)\rceil$-th smallest of $\ef^*(q_1),\dots,\ef^*(q_m)$ ($\infty$, i.e.\ exact search, if this index exceeds $m$). Then $\Pr\big(R_k(q,\widehat{\ef})\ge r^*\big)\ge1-\alpha$.
+\end{proposition}
+This is the standard split-conformal argument~\cite{vovk2005alrw,lei2018distribution} applied to $\ef^*$; monotonicity is what turns a quantile of $\ef^*$ into a recall guarantee. In the \emph{Mondrian} variant, a stage-0 search at $\ef_0$ produces observable features, a score fitted on a separate split assigns each query to one of $B$ bins, and a budget is calibrated per bin; the guarantee then holds within each bin and hence marginally. Bins too small to calibrate fall back to exact search. With resumption the stage-0 search is a prefix of the final one and costs nothing extra; with restart it is overhead. The guarantee is marginal over the query distribution, not per query, and is void under distribution shift between calibration and deployment.
+
+\subsection{Exactness certificates for IVF}\label{sec:cert}
+Let $q$ be a query, $r_k$ the $k$-th smallest distance found so far, and $j$ an unscanned cell. If $\mathrm{LB}_j\le\min_{x\in\mathrm{cell}\,j}\dist(q,x)$ and $r_k\le\mathrm{LB}_j$ for every unscanned $j$, the current top-$k$ is exact.
+
+\begin{lemma}[Bisector bound]\label{lem:bisector}
+For $x$ in cell $j$ and any other centroid $c_a$,
+$\dist(q,x)\ge\dfrac{\lVert q-c_j\rVert^2-\lVert q-c_a\rVert^2}{2\lVert c_j-c_a\rVert}$.
+\end{lemma}
+\begin{proof}
+Cell $j$ lies in the half-space $H=\{y:\lVert y-c_j\rVert\le\lVert y-c_a\rVert\}=\{y:2y^\top(c_a-c_j)\le\lVert c_a\rVert^2-\lVert c_j\rVert^2\}$. The signed distance from $q$ to the boundary of $H$ equals the right-hand side; if it is positive, $q\notin H$ and every point of $H$ is at least that far from $q$.
+\end{proof}
+We take the maximum over $A$ anchor centroids nearest to $q$. Two stronger bounds are tested. The \emph{Lagrangian dual} of $\min\{\tfrac12\lVert y-q\rVert^2:G_jy\le h_j\}$ over $A$ half-spaces, $\max_{\lambda\ge0}\,\lambda^\top(G_jq-h_j)-\tfrac12\lVert G_j^\top\lambda\rVert^2$, gives a valid bound at every iterate by weak duality; with all $L-1$ half-spaces and enough iterations it converges to the exact point-to-cell distance, the best any bound based on cell geometry can achieve. A \emph{data-aware} bound replaces the cell by the bounding box of its points in a PCA basis $U$: $\lVert q-x\rVert^2\ge\sum_t\mathrm{dist}\big(u_t^\top q,[\ell_{jt},h_{jt}]\big)^2$.
+
+% =====================================================================
+\section{Experimental Methodology}\label{sec:method}
+
+\textbf{Data.} SIFT-1M~\cite{jegou2011pq} ($n=10^6$, $d=128$, 10{,}000 queries, Euclidean) and GloVe-100~\cite{pennington2014glove} ($n=1{,}183{,}514$, $d=100$, 10{,}000 queries, angular), both from ANN-Benchmarks~\cite{aumuller2020annb}. Synthetic data are used where a property must be controlled: Gaussian (moment-matched and isotropic), uniform, clustered (with in-cluster, between-cluster, uniform and far query modes), and a drifting Gaussian mixture.
+
+\textbf{Ground truth.} Our exact engine computes distances with a float32 GEMM expansion and re-ranks the best $k+32$ candidates in float64, breaking ties by (distance, identifier). It imports no ANN library. On SIFT its top-100 sets agree with the ANN-Benchmarks reference on 99.989\% of neighbours, and all 112 queries that differ do so only by exactly tied points; agreement with FAISS's exact index is 100\%. On GloVe the agreement is \gloveEzeroAgree{}. Because 2.18\% of SIFT queries have a tie between the 100th and 101st neighbour, we also report tie-aware recall, which counts any returned point no farther than the true $k$-th neighbour; at $k=10$ it differs from identifier recall by at most 0.0008.
+
+\textbf{Indexes.} FAISS~1.16~\cite{douze2024faiss,johnson2021faiss} HNSW ($M\in\{8,16,32\}$, $\ef_{\mathrm{construction}}=200$), IVF-Flat ($L=1024$), IVF-PQ ($m\in\{16,32,64\}$ codes of 8 bits, optionally with exact re-ranking of $10k$ candidates), and usearch~2.26 HNSW ($M=16$), whose native deletion we use for update experiments. FAISS HNSW does not support deletion; our framework raises an error instead of silently rebuilding.
+
+\textbf{Statistics.} Confidence intervals use the percentile bootstrap over queries~\cite{efron1979bootstrap}, and paired bootstrap for differences on the same queries. Intervals for quantiles use distribution-free order statistics~\cite{david2003order}. AUROC is the Mann--Whitney probability~\cite{mann1947test} that a failing query outscores a non-failing one. Index-construction variance (insertion order, $k$-means seed; three seeds) is reported separately and never pooled with query sampling.
+
+\textbf{Budget matching.} Every adaptive policy is compared with fixed-$\ef$ search \emph{at the same mean number of distance computations}. Thresholds and the logistic risk model are fitted on a random half of the queries and evaluated on the other half, over 5 splits (20 for conformal experiments). To remove interpolation error, the fixed baseline is measured at \emph{every integer} $\ef$ from 10 to 160 on the same splits. A setting counts as a \emph{robust win} only if it improves mean recall by more than 0.0005 in all five splits. Every comparison includes random escalation at the same rate and an oracle that escalates by true gain.
+
+\textbf{Trace evaluation.} Policies are evaluated from per-query traces: every query is searched single-threaded at each $\ef$ of a 27-value grid, recording results, recall and distance counts. This relies on FAISS being deterministic, which we verified by re-executing the headline policy online (identical recall and cost vectors on both datasets). Resumed cost is $c(\ef_1)$ by \cref{cor:resume}; restart cost is $c(\ef_0)+c(\ef_1)$.
+
+\textbf{Platform.} Intel Core i5-12450H (8 cores, 12 threads), 15.7\,GiB RAM, Windows~11, Python~3.14, NumPy~2.5. Latency is measured single-threaded, one query at a time; distance counts are used for every cross-policy comparison.
+
+% =====================================================================
+\section{Results}\label{sec:results}
+
+\subsection{Mean recall hides failures}\label{sec:res:tails}
+\Cref{tab:tails} and \cref{fig:tails} show the tails behind the means. At $\ef=64$, HNSW's mean recall on SIFT is 0.967, yet 2.4\% of queries (about 240) miss more than two of their ten neighbours and at least one query receives none. Even at $\ef=128$ (mean 0.991), 28 queries fall below 0.8. The across-seed standard deviation of mean recall is at most 0.002, so the tails are not an artefact of a single build. HNSW reaches 0.97 with 27$\times$ fewer distance computations than IVF-Flat, but at matched mean recall IVF-Flat's tail is slightly lighter (p5 of 0.9 at mean 0.978 vs.\ 0.8 at 0.967). PQ without re-ranking plateaus at 0.57--0.88 because its distances are approximate. On GloVe-100, \gloveTailSentence{}
+
+\begin{table}[t]
+\centering
+\caption{Tail metrics on SIFT-1M (10k queries, recall@10). HNSW values are means over three insertion orders. ``fail'' $=P(R_{10}<0.8)$; cost in distance computations per query.}\label{tab:tails}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+index & budget & mean & p5 & p1 & fail & cost \\
+\midrule
+\multirow{5}{*}{HNSW $M{=}16$} & $\ef=10$ & 0.716 & 0.3 & 0.1 & 48.4\% & 402 \\
+ & $\ef=32$ & 0.910 & 0.6 & 0.47 & 11.5\% & 795 \\
+ & $\ef=64$ & 0.967 & 0.8 & 0.7 & 2.39\% & 1{,}320 \\
+ & $\ef=128$ & 0.991 & 0.9 & 0.8 & 0.28\% & 2{,}290 \\
+ & $\ef=256$ & 0.998 & 1.0 & 0.9 & 0.02\% & 4{,}014 \\
+\midrule
+\multirow{3}{*}{IVF-Flat} & $\mathit{np}=16$ & 0.929 & 0.7 & 0.5 & 8.9\% & 18{,}375 \\
+ & $\mathit{np}=32$ & 0.978 & 0.9 & 0.7 & 1.38\% & 35{,}144 \\
+ & $\mathit{np}=64$ & 0.996 & 1.0 & 0.9 & 0.06\% & 67{,}798 \\
+\midrule
+IVF-PQ $m{=}64$ & $\mathit{np}=256$ & 0.878 & 0.7 & 0.7 & 6.8\% & 255{,}278 \\
+PQ16 + re-rank & $\mathit{np}=64$ & 0.976 & 0.9 & 0.8 & 0.91\% & 68{,}241 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_tails}
+\caption{Failure rate $P(R_{10}<0.8)$ against (a) mean recall and (b) work. Near the operating points used in practice (dotted line at 0.95) the failure rate changes by orders of magnitude while the mean barely moves. Points with zero failures are omitted from the log scale.}\label{fig:tails}
+\end{figure*}
+
+\subsection{Which queries fail, and can a system tell?}\label{sec:res:hard}
+Per-query recall on SIFT correlates with LID (Spearman $\rho=-0.66$ at $\ef=16$, $-0.49$ at $\ef=64$), relative contrast ($+0.53$/$+0.38$) and expansion ($+0.51$/$+0.35$), all $p<10^{-280}$. More revealing is how failures \emph{move} (\cref{fig:hardness}a): the top LID decile holds 26\% of failures at $\ef=16$ but 65\% at $\ef=64$. A larger uniform budget fixes the easy queries first and leaves a residue concentrated in the hardest ones, which is why the last percent of reliability is expensive and why targeted escalation is attractive.
+
+Relative contrast, not dimension, governs difficulty. With $n=10^5$, clustered data in $d=512$ (LID 83, RC 4.46) reach 0.927 recall at $\ef=64$, Gaussian data in $d=64$ (LID 38, RC 1.47) only 0.568; LID alone mis-ranks these datasets. Queries from outside the data distribution are a severe case: on SIFT, moment-matched Gaussian queries drop HNSW from 0.963 to 0.766 mean recall and raise the failure rate from 2.7\% to 39.4\% at $\ef=64$; on clustered data, queries far from all clusters reach only 0.41 against 0.99 in-cluster.
+
+\Cref{fig:hardness}b shows that failures can be detected without ground truth from a stage-0 search. An MLE estimate of LID computed from the query's own returned distances ($\widehat{\mathrm{LID}}$) reaches AUROC 0.79/0.86/0.93 at $\ef_0=16/32/64$, matching the ground-truth LID (0.84/0.87/0.91). The \emph{instability} of the result between $\ef_0$ and $2\ef_0$ is the strongest signal (0.90/0.93/0.96) but requires a second search, which resumption makes cheap. The direction of the work-based signal is dataset-dependent: on SIFT failing queries do \emph{more} work (AUROC 0.18--0.31), on Gaussian data less (0.73), so signals must be oriented on calibration data. \gloveHardSentence{}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_hardness}
+\caption{(a) Share of all failing HNSW queries in each LID decile; the dotted line is the uniform share. As $\ef$ grows, failures concentrate in the hardest decile. (b) AUROC of ground-truth-free signals computed from a stage-0 search for detecting $R_{10}<0.8$, with true LID as a reference.}\label{fig:hardness}
+\end{figure*}
+
+\subsection{Restart-based escalation loses}\label{sec:res:restart}
+Our headline policy searches every query at $\ef_0=16$ and re-searches the 10\% with the highest combined risk at $\ef_1=128$. At equal cost (765 vs.\ 773 distance computations) it loses to fixed $\ef=32$ by $-0.062$ mean recall (paired 95\% CI $[-0.066,-0.058]$) and has 12.3 percentage points (pp) more failing queries (CI $[+11.1,+13.5]$). Across the full sweep ($7\ \ef_0$ values $\times$ 4 multipliers $\times$ 7 escalation rates, plus stability doubling), \emph{no signal-driven restart policy is a robust win on either dataset}, and even the oracle wins in only 11\% of settings on SIFT and 20\% on GloVe (\cref{fig:resume}a). On GloVe-100 the same headline policy loses $-0.062$ mean recall (CI $[-0.067,-0.055]$) and adds 9.8\pp{} of failing queries (CI $[+8.7,+10.8]$), and re-running it online reproduces the trace-based recall and cost vectors exactly. This is \cref{prop:breakeven}(a) at work: the wasted first stage moves every policy to the right on a flattening curve.
+
+\subsection{Prefix-monotonicity in practice}\label{sec:res:prefix}
+We implemented \cref{alg:search} with persistent state on top of FAISS's own HNSW graph. It returns the same identifiers as FAISS for 100\% of SIFT queries at $\ef=128$ and 99.6\% at $\ef=16$ (the rest differ only among tied distances; recall 0.7766 vs.\ 0.7764), and 100\% on Gaussian data. Resumed and fresh searches were identical in results and in distance counts for 100\% of the checked queries, $(\ef_0\to\ef_1)\in\{16\to128, 32\to256, 10\to512\}$ on SIFT and $16\to256$ on Gaussian data, avoiding 22.7\%, 20.0\%, 5.8\% and 11.1\% of the restart cost respectively.
+
+\Cref{tab:faiss} explains the rare non-monotone queries observed with FAISS itself. Over every integer $\ef\in[10,128]$ and all 10{,}000 SIFT queries, FAISS's default search lowers recall for 16 queries (0.16\%, 39 steps). The cause is the bounded candidate queue: with \texttt{bounded\_queue=False} a single violation remains, at identical cost and equal or higher recall, and the relative-distance stopping check then has no effect. Our textbook loop is monotone on 15 of the 16 FAISS violators and on 100 random controls; its one exception diverges at the 17th expansion between two candidates at \emph{exactly equal} distance, the case excluded by \cref{thm:prefix}. \gloveFaissSentence{}
+
+\begin{table}[t]
+\centering
+\caption{Recall decreases along $\ef\in[10,128]$ (every integer) for FAISS's HNSW search options on SIFT-1M, 10k queries.}\label{tab:faiss}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrcc@{}}
+\toprule
+queue & rel.\ check & decreasing & \multicolumn{2}{c}{mean $R_{10}$} \\
+ & & queries & $\ef{=}10$ & $\ef{=}128$ \\
+\midrule
+bounded (default) & on (default) & 16 (0.16\%) & 0.7158 & 0.9909 \\
+bounded & off & 24 (0.24\%) & 0.6374 & 0.9908 \\
+unbounded & on or off & 1 (0.01\%) & 0.7160 & 0.9910 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Resumption turns escalation into a win}\label{sec:res:resume}
+\Cref{fig:resume} and \cref{tab:robust} compare each policy under both cost models against the dense fixed baseline. Under resumption, informative signals become robust winners in 13--21\% of settings, while the random control and the uninformative signals never win, as \cref{prop:breakeven}(b) predicts. The gains are modest in the mean and larger in the tail. The combined signal at $\ef_0=24$, escalating 30\% of queries to $\ef_1=48$, reaches 0.9154 mean recall at 768 distance computations against 0.9100 for fixed search at the same cost (positive in 5/5 splits) and lowers the failure rate from 11.5\% to 9.0\%, a 22\% relative reduction. The same policy with restarts costs 982 and loses 0.029 mean recall and 3.5\pp{} of failure rate against fixed search at \emph{its} cost. Interpolating the baseline on the coarse grid instead of the dense curve would have changed the matched recall by 0.0002 on average (at most 0.001). \gloveResumeSentence{}
+
+\begin{table}[t]
+\centering
+\caption{Share of policy settings that are robust wins over fixed $\ef$ at equal cost (all 5 splits), SIFT-1M.}\label{tab:robust}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+ & restart & \multicolumn{2}{c}{resumption} \\
+\cmidrule(lr){2-2}\cmidrule(lr){3-4}
+signal & mean recall & mean recall & failure rate \\
+\midrule
+random (control) & 0\% & 0\% & 0\% \\
+work (short walk) & 0\% & 0\% & 0\% \\
+contrast & 0\% & 0\% & 0\% \\
+stability doubling & 0\% & 0\% & 0--18\% \\
+boundary & 0\% & 13\% & 13\% \\
+combined (logistic) & 0\% & 19\% & 18\% \\
+$\widehat{\mathrm{LID}}$ & 0\% & 21\% & 16\% \\
+\midrule
+oracle (ground truth) & 11\% & 52\% & 58\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_resume_sift1m}
+\caption{Gain of two-stage policies over fixed $\ef$ at equal mean cost on SIFT-1M, under (a) restart and (b) resumption: mean recall (top) and failure rate (bottom). Dots are individual settings, lines the best setting per cost bin. Under restart only the oracle occasionally rises above zero; under resumption informative signals do, the random control does not.}\label{fig:resume}
+\end{figure*}
+
+\IfFileExists{figures/fig_resume_glove100.pdf}{%
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_resume_glove100}
+\caption{As \cref{fig:resume}, on GloVe-100.}\label{fig:resume:glove}
+\end{figure*}}{}
+
+\subsection{Guaranteed tail recall}\label{sec:res:conformal}
+Across 20 calibration/test splits, mean coverage of the conformal budgets is at or above $1-\alpha$ in every setting (by $+0.012$ to $+0.048$); individual splits fall short by at most 0.018, as expected for a guarantee in expectation over calibration draws. The single conformal budget for $r^*=0.9$, $\alpha=0.05$ on SIFT is $\ef=80$ in most splits (mean 82.4 over splits; 1{,}561 distance computations on average). \Cref{fig:conformal} shows the cost of Mondrian budgets relative to it over 36 settings per cell (two scores, $\ef_0\in\{10,16,32\}$, $B\in\{1,2,3,4,6,8\}$). With resumption, the median saving is between $-0.1\%$ and $7.3\%$ depending on $(r^*,\alpha)$, and a setting fixed in advance ($\ef_0=16$, $B=4$) saves 4.5\% on average. With restart, all 216 settings are more expensive, by a median of 13--40\%. Reporting the best setting per cell (up to 9.8\%) would involve selection on test data, so we do not use it as a summary. On Gaussian $d=64$ data HNSW is too weak for these targets and most queries fall back to exact search. \gloveConformalSentence{}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_conformal}
+\caption{Cost saving of Mondrian conformal budgets relative to a single conformal $\ef$ at the same guarantee $\Pr(R_{10}\ge r^*)\ge1-\alpha$, per setting (mean over 20 splits), SIFT-1M. Binning pays only with resumption.}\label{fig:conformal}
+\end{figure}
+
+\subsection{The certification gap}\label{sec:res:cert}
+Across every certified query (SIFT and Gaussian data, $d=2$--64) the certificate produced \emph{no} violations: every certified result had recall 1 against the independent ground truth. It is, however, expensive. On SIFT the bisector certificate scans 660 of 1{,}024 cells (64\%), the 16-half-space dual 636 and the PCA box 641, while the cells that actually contain a top-10 neighbour number 18.7 (1.8\%). Per-query certificate cost correlates with relative contrast (Spearman $\rho=-0.75$). \gloveCertSentence{}
+
+\Cref{fig:cert}a shows the dependence on dimension for Gaussian data ($n=10^5$, 316 cells): the certificate scans 0.4\%, 1.5\%, 18\% and 97\% of cells at $d=2,4,8,16$ and everything beyond, while the necessary fraction grows only to 52\% at $d=64$. To decide whether better bounds could help, \cref{fig:cert}b computes the \emph{exact} distance from the query to each Voronoi cell ($n=2\cdot10^4$, 128 cells, 60 dual iterations over all centroids). At $d=32$, only 8 cells contain a top-10 neighbour, yet 127.5 of 128 remain open even under the exact cell distance. \Cref{fig:cert}c gives the reason. The median cell comes within $0.42\,r_{10}$ of the query, but the nearest \emph{data point} in that cell lies at $1.14\,r_{10}$. The data are separated from the query by a margin of the size of the local relative contrast, while the regions that contain them reach much closer. At $d=4$ the two ratios are 4.6 and 5.0 and certification is nearly free. No certificate derived from cell regions or bounding volumes can resolve a 14\% margin; it would need data-dependent bounds at that resolution.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_certificate}
+\caption{Anatomy of the certification gap for IVF. (a) Fraction of cells scanned to certify exactness versus the necessary fraction (oracle), Gaussian data; stars: SIFT-1M. (b) Cells left open by progressively stronger bounds, including the exact point-to-cell distance. (c) Median distance from the query to a cell and to the nearest point in it, relative to $r_{10}$.}\label{fig:cert}
+\end{figure*}
+
+\subsection{Updates}\label{sec:res:updates}
+Under native delete/insert churn of 200\% of a 200k-point SIFT subset, usearch HNSW's recall at $\ef=16$ falls from 0.826 to 0.716 and its failure rate rises from 28.7\% to 50.3\% (\cref{fig:churn}); at $\ef=64$ recall falls from 0.977 to 0.929. The share of points that a search for themselves can find drops from 99.6\% to 95.7\%, consistent with the 3--4\% unreachable points reported by Xiao et~al.~\cite{xiao2024unreachable} on other data. Most of the loss occurs in the first 40\% of churn. Explicitly rebuilding keeps recall at 0.82--0.83, and a rebuild of 200k points (22\,s) costs less than the cumulative native insertions (48\,s). IVF-Flat, whose deletions are exact, is unaffected (0.949 to 0.948 at $\mathit{nprobe}=16$). Under distribution drift, an IVF index trained on the initial distribution develops unbalanced lists (coefficient of variation of list sizes 1.36 vs.\ 0.64 rebuilt) and spends 15\% more distance computations.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_churn}
+\caption{Native delete/insert churn on a 200k-point SIFT subset ($\ef=16$ / $\mathit{nprobe}=16$). Left: failure rate. Right: fraction of HNSW points findable by searching for themselves.}\label{fig:churn}
+\end{figure}
+
+% =====================================================================
+\section{Discussion}\label{sec:discussion}
+
+\textbf{Reporting tails.} At the operating points used in practice (mean recall 0.96--0.99), between 0.3\% and 2.4\% of SIFT queries miss more than two of ten neighbours; on GloVe-100, a harder angular dataset, 12.5\% still do at $\ef=512$. Reporting $P(R_k<\tau)$ next to the mean costs nothing in a benchmark and exposes differences the mean hides, such as IVF-Flat's lighter tail at matched mean recall.
+
+\textbf{Cost of escalation.} For adaptive HNSW search the cost model matters as much as the signal. Under restarts, informative signals (AUROC above 0.9) still lose to a fixed budget; under resumption the same signals win robustly while a random control does not. Evaluations of adaptive HNSW search that restart therefore understate what adaptivity can achieve, and implementations should expose a resumable search state. The prerequisite is small: an unbounded candidate heap (or one whose bound grows with $\ef$) and retention of visited distances. FAISS's bounded queue changes results only for about 0.2\% of SIFT queries but is what breaks monotonicity there (on GloVe it breaks none), so guarantees that rely on monotone recall should either disable it or be stated empirically.
+
+\textbf{Guarantees without index changes.} Monotone recall reduces a recall guarantee to a quantile of $\ef^*$, which conformal calibration provides with finite-sample validity. The guarantee is marginal and requires exchangeable queries; \cref{sec:res:hard} shows that distribution shift is precisely where HNSW degrades most, so a deployment should pair the budget with a shift detector, for example the stage-0 $\widehat{\mathrm{LID}}$ signal, and fall back to exact or IVF search when it fires. GloVe-100 shows the other limit: where the graph cannot reach the target within the $\ef$ range, the guarantee still holds, but only through exact-search fallback, and risk binning then pays off by confining that fallback to the riskiest queries.
+
+\textbf{Limits of certification.} Geometric certificates for partition indexes are sound but scan most of the index beyond $d\approx16$ (64\% of cells on SIFT, 99\% on GloVe), and the anatomy shows that better geometry cannot fix this. The relevant margin, how much farther a cell's \emph{points} are than $r_k$, is the local relative contrast that also governs graph-search difficulty. Certification at practical cost will need per-list distance summaries of that resolution, for example distance-quantile sketches with verified slack.
+
+% =====================================================================
+\section{Threats to Validity}\label{sec:threats}
+\emph{External validity.} We study two public datasets (an image descriptor and a word-embedding set) of about $10^6$ points and controlled synthetic data, on one machine. Modern LLM embeddings, $10^8$-scale indexes and disk-resident indexes may behave differently, and we make no claim about them. \emph{Implementation.} The resumable loop is written in Python on top of FAISS's graph; we establish equivalence and measure cost in distance computations, not wall-clock speed-ups of a production implementation. Resumed costs in policy sweeps are computed from FAISS's default search, which deviates from the textbook loop on about 0.2\% of queries. \emph{Baselines.} Our policies are deliberately simple (two-stage, stability doubling, logistic risk); we did not re-implement learned stoppers~\cite{li2020learned,chatzakis2025darth} or Ada-ef~\cite{zhang2025adaef}, and make no claim to outperform them; the prefix property is complementary to them. \emph{Statistics.} Bootstrap intervals describe uncertainty over queries for a given index; construction variance is reported separately for the experiments where we measured it. Novelty claims are bounded by our literature search.
+
+% =====================================================================
+\section{Conclusion}\label{sec:conclusion}
+Mean recall hides a tail of failing queries that is concentrated, detectable, and expensive to remove with uniform budgets. We showed that HNSW search can be resumed without loss, which removes the structural penalty that makes restart-based escalation lose, makes recall monotone in the budget, and thereby enables conformal tail guarantees that require no change to the index. For partition indexes, the cost of exactness certificates is set by local relative contrast rather than by the quality of the bounds. Natural next steps are a native resumable search in a production library, in-traversal stopping rules that share the resumable state, shift-aware conformal budgets, and contrast-resolving bounds for certification.
+
+\section*{Data and Code Availability}\label{sec:availability}
+\ifanon
+An anonymised artefact with all code, configurations and per-query results is provided as supplementary material.
+\else
+All code (exact engine, index adapters, resumable search, experiments, figure scripts), configuration files, per-experiment manifests (library versions, hardware, wall time) and per-query results are available at \url{https://github.com/gaurangp22/VectorProof}. The run scripts there regenerate every table and figure.
+\fi
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

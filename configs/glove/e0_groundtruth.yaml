@@ -1,0 +1,5 @@
+# E0 on GloVe-100 (angular; vectors L2-normalised, which preserves the ranking).
+output: glove/e0_groundtruth
+dataset: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+k: 100
+faiss_check_queries: 1000

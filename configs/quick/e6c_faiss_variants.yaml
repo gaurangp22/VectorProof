@@ -1,0 +1,7 @@
+output: quick/e6c_faiss_variants
+data: {kind: gaussian, n: 20000, d: 32, n_queries: 1000, seed: 0}
+hnsw: {M: 6, ef_construction: 40}
+ef_min: 10
+ef_max: 40
+loop_check_ef: [16]
+n_control: 20

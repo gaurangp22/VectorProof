@@ -1,0 +1,20 @@
+# E2: which queries fail? (SIFT-1M, 10k queries) + query-distribution shift.
+dataset: {kind: ann-benchmarks, name: sift-128-euclidean, data_dir: data}
+threads: 12
+ood_queries: 2000
+indexes:
+  - kind: faiss-hnsw
+    params: {M: 16, ef_construction: 200}
+    budgets: [16, 32, 64]
+  - kind: faiss-ivfflat
+    params: {nlist: 1024}
+    budgets: [4, 16]
+synthetic:
+  n: 200000
+  d: 32
+  n_queries: 2000
+  n_clusters: 64
+  seed: 0
+  indexes:
+    - {kind: faiss-hnsw, params: {M: 16, ef_construction: 200}, budgets: [16, 64]}
+    - {kind: faiss-ivfflat, params: {nlist: 447}, budgets: [4, 16]}

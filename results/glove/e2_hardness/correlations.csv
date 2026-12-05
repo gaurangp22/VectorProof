@@ -1,0 +1,16 @@
+config,hardness,spearman_rho,p_value
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=16",lid,-0.7924250567897975,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=16",rc,0.7045593404486518,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=16",expansion,0.6529364668103566,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=32",lid,-0.8355739480549684,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=32",rc,0.7355280557509505,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=32",expansion,0.6798128835362861,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=64",lid,-0.835367177976208,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=64",rc,0.7298143041805112,0.0
+"faiss-hnsw|{'M': 16, 'ef_construction': 200}|ef_search=64",expansion,0.6689971987453129,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=4,lid,-0.699185292505669,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=4,rc,0.6192601175452775,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=4,expansion,0.5180409380636097,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=16,lid,-0.7011238147113243,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=16,rc,0.6367550877903108,0.0
+faiss-ivfflat|{'nlist': 1024}|nprobe=16,expansion,0.526478059851688,0.0

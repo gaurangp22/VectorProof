@@ -1,0 +1,44 @@
+{
+  "experiment": "e0_groundtruth",
+  "config": {
+    "output": "glove/e0_groundtruth",
+    "dataset": {
+      "kind": "ann-benchmarks",
+      "name": "glove-100-angular",
+      "data_dir": "data",
+      "normalize": true
+    },
+    "k": 100,
+    "faiss_check_queries": 1000
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 09:49:31",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 316.8,
+  "notes": [],
+  "results": {
+    "gt_seconds_or_cache": 288.95395120000467,
+    "n": 1183514,
+    "d": 100,
+    "nq": 10000,
+    "k": 100,
+    "ref_exact_id_order_agreement": 0.99996,
+    "ref_set_agreement": 1.0,
+    "queries_with_set_mismatch": 0,
+    "mismatching_queries_explained_by_ties": 0,
+    "max_rel_dist_error_vs_reference": 0.0,
+    "frac_queries_with_tie_at_k": 0.0197,
+    "faiss_flat_set_agreement": 1.0,
+    "numpy_exact_ms_per_query": 28.438891499536112,
+    "faiss_flat_ms_per_query_batched": 13.043730499921367
+  }
+}

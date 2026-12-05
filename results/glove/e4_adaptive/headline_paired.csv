@@ -1,0 +1,2 @@
+dataset,ef0,ef1,rate,adaptive_mean_ndis,fixed_ef,fixed_mean_ndis,diff_mean,diff_mean_lo,diff_mean_hi,diff_p5,diff_p5_lo,diff_p5_hi,diff_frac_lt_0.8,diff_frac_lt_0.8_lo,diff_frac_lt_0.8_hi,online_mean_recall,trace_mean_recall,online_mean_ndis,trace_mean_ndis,identical_recall_vectors,identical_cost_vectors
+glove100,16,128,0.1,1018.1532,32,1027.1964,-0.06169999999999998,-0.06712049999999996,-0.055219500000000046,0.0,0.0,0.0,0.09759999999999996,0.08739999999999998,0.1084,0.61274,0.61274,1018.1532,1018.1532,True,True

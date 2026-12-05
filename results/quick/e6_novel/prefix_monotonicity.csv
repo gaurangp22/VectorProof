@@ -1,0 +1,4 @@
+dataset,check,ef0,ef1,frac_identical_ids,mean_abs_ndis_diff,recall_loop,recall_faiss,frac_identical_cost,restart_overhead_avoided,python_s_resume,python_s_fresh,frac_queries_violating
+g32,loop_vs_faiss,16.0,16.0,1.0,0.0,0.5333333333333333,0.5333333333333333,,,,,
+g32,resume_vs_fresh,10.0,80.0,1.0,,,,1.0,0.2391331072838058,0.1385430006776005,0.136886200401932,
+g32,recall_monotone_in_ef,,,,,,,,,,,0.0

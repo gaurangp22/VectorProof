@@ -1,0 +1,2 @@
+query,ef0,ef1,recall0,recall1,expansion_prefix_holds,first_divergence,divergence_is_exact_tie,n_expanded_0,n_expanded_1,exact_ties_among_expanded
+5607,18,19,1.0,0.9,False,17,True,19,20,0

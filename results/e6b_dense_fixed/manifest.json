@@ -1,0 +1,117 @@
+{
+  "experiment": "e6b_dense_fixed",
+  "config": {
+    "data": {
+      "kind": "ann-benchmarks",
+      "name": "sift-128-euclidean",
+      "data_dir": "data"
+    },
+    "hnsw": {
+      "M": 16,
+      "ef_construction": 200
+    },
+    "ef_grid": [
+      10,
+      12,
+      14,
+      16,
+      20,
+      24,
+      28,
+      32,
+      40,
+      48,
+      56,
+      64,
+      80,
+      96,
+      112,
+      128,
+      160,
+      192,
+      224,
+      256,
+      320,
+      384,
+      448,
+      512,
+      640,
+      768,
+      1024
+    ],
+    "dense_min": 10,
+    "dense_max": 160,
+    "n_splits": 5,
+    "seed": 0,
+    "policies": {
+      "ef0": [
+        10,
+        12,
+        14,
+        16,
+        24,
+        32,
+        48
+      ],
+      "ef1_mult": [
+        2,
+        4,
+        8,
+        16
+      ],
+      "rates": [
+        0.02,
+        0.05,
+        0.1,
+        0.15,
+        0.2,
+        0.3,
+        0.5
+      ],
+      "combined_target": 0.8,
+      "stab_ef0": [
+        10,
+        12,
+        14,
+        16,
+        24,
+        32
+      ],
+      "stab_tau": [
+        0.7,
+        0.8,
+        0.9,
+        1.0
+      ],
+      "stab_efmax": [
+        256,
+        512,
+        1024
+      ],
+      "headline": {
+        "ef0": 16,
+        "ef1_mult": 8,
+        "rate": 0.1
+      }
+    },
+    "k_vs_ef_check": [
+      16,
+      64,
+      128
+    ]
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 09:22:19",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 2389.9,
+  "notes": []
+}

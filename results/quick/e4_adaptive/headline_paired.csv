@@ -1,0 +1,2 @@
+dataset,ef0,ef1,rate,adaptive_mean_ndis,fixed_ef,fixed_mean_ndis,diff_mean,diff_mean_lo,diff_mean_hi,diff_p5,diff_p5_lo,diff_p5_hi,diff_frac_lt_0.8,diff_frac_lt_0.8_lo,diff_frac_lt_0.8_hi,online_mean_recall,trace_mean_recall,online_mean_ndis,trace_mean_ndis,identical_recall_vectors,identical_cost_vectors
+gauss32,16,128,0.2,356.38666666666666,40,415.0566666666667,-0.136,-0.15933333333333327,-0.11400000000000005,-0.1,-0.2,0.0,0.050000000000000044,0.013333333333333308,0.08666666666666667,0.3703333333333333,0.3703333333333333,356.38666666666666,356.38666666666666,True,True

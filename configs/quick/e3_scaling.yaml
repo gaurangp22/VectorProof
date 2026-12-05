@@ -1,0 +1,19 @@
+output: quick/e3_scaling
+threads: 4
+dimension:
+  generators: [uniform, gaussian, clustered]
+  dims: [8, 64]
+  seeds: [0]
+  n: 10000
+  n_queries: 200
+  indexes:
+    - {kind: faiss-hnsw, params: {M: 8, ef_construction: 64}, budgets: [16, 64]}
+    - {kind: faiss-ivfflat, params: {nlist: sqrt}, budgets: [4, 16]}
+  sparse: {d: 512, density: 0.02}
+size:
+  dataset: {kind: gaussian, n: 30000, d: 16, n_queries: 200, seed: 0}
+  sizes: [3000, 10000, 30000]
+  n_queries: 200
+  indexes:
+    - {kind: faiss-hnsw, params: {M: 8, ef_construction: 64}, budgets: [16, 64]}
+    - {kind: faiss-ivfflat, params: {nlist: sqrt}, budgets: [4, 16]}

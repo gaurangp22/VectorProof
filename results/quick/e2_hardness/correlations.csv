@@ -1,0 +1,7 @@
+config,hardness,spearman_rho,p_value
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=16",lid,-0.2495099654771666,1.559105115782312e-08
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=16",rc,0.1333349489024663,0.0028141009409533213
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=16",expansion,0.08859728487271329,0.047699909430806195
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=64",lid,-0.2113008659702819,1.8705159691453086e-06
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=64",rc,0.16046523251030498,0.0003151691374088586
+"faiss-hnsw|{'M': 8, 'ef_construction': 64}|ef_search=64",expansion,0.09155742954358231,0.04071091250715365

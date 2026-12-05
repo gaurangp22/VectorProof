@@ -1,0 +1,35 @@
+output: quick/e5_dynamic
+threads: 4
+growth:
+  dataset: {kind: gaussian, n: 20000, d: 16, n_queries: 200, seed: 0}
+  n_chunks: 4
+  n_queries: 200
+  hnsw: {M: 8, ef_construction: 64}
+  ivf: {nlist: 64}
+  ef: [16]
+  nprobe: [4]
+drift:
+  shifts: [0.0, 1.0]
+  seeds: [0]
+  n_phases: 3
+  n_per_phase: 5000
+  d: 16
+  n_queries: 200
+  n_clusters: 16
+  ivf: {nlist: 64}
+  hnsw: {M: 8, ef_construction: 64}
+  nprobe: [4]
+  ef: [16]
+churn:
+  dataset: {kind: gaussian, n: 30000, d: 16, n_queries: 200, seed: 0}
+  n_live: 10000
+  churn_frac: 0.2
+  cycles: 3
+  eval_every: 1
+  seeds: [0]
+  n_queries: 200
+  reach_sample: 500
+  hnsw: {M: 8, ef_construction: 64}
+  ivf: {nlist: 64}
+  ef: [16]
+  nprobe: [4]

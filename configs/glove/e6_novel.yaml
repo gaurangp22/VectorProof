@@ -1,0 +1,34 @@
+# E6: new contributions (see experiments/e6_novel.py).
+ef_grid: [10, 12, 14, 16, 20, 24, 28, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 640, 768, 1024]
+n_splits: 5
+seed: 0
+policies:
+  ef0: [10, 12, 14, 16, 24, 32, 48]
+  ef1_mult: [2, 4, 8, 16]
+  rates: [0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.5]
+  combined_target: 0.8
+  stab_ef0: [10, 12, 14, 16, 24, 32]
+  stab_tau: [0.7, 0.8, 0.9, 1.0]
+  stab_efmax: [256, 512, 1024]
+  headline: {ef0: 16, ef1_mult: 8, rate: 0.1}
+conformal:
+  n_splits: 20
+  frac_train: 0.25
+  frac_cal: 0.25
+  targets: [0.8, 0.9, 1.0]
+  alphas: [0.05, 0.1]
+  ef0: [10, 16, 32]
+  bins: [1, 2, 3, 4, 6, 8]
+output: glove/e6_novel
+datasets:
+  - label: glove100
+    data: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+    hnsw: {M: 16, ef_construction: 200}
+    resume_check: {n_queries: 500, check_ef: [16, 128], pairs: [[16, 128], [32, 256], [10, 512]]}
+certificate:
+  sift:
+    label: glove100
+    dataset: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+    ivf: {nlist: 1024}
+    n_queries: 300
+    bounds: [[bisector, 8], [dual, 16], [data, 8]]

@@ -1,0 +1,75 @@
+{
+  "experiment": "e1_tradeoff",
+  "config": {
+    "output": "glove/e1_tradeoff",
+    "dataset": {
+      "kind": "ann-benchmarks",
+      "name": "glove-100-angular",
+      "data_dir": "data",
+      "normalize": true
+    },
+    "k": 10,
+    "latency_queries": 2000,
+    "threads": 12,
+    "indexes": [
+      {
+        "kind": "faiss-hnsw",
+        "params": {
+          "M": 16,
+          "ef_construction": 200
+        },
+        "seeds": [
+          0,
+          1,
+          2
+        ],
+        "budgets": [
+          10,
+          16,
+          24,
+          32,
+          48,
+          64,
+          96,
+          128,
+          192,
+          256,
+          384,
+          512
+        ]
+      },
+      {
+        "kind": "faiss-ivfflat",
+        "params": {
+          "nlist": 1024,
+          "train_size": 100000
+        },
+        "budgets": [
+          1,
+          2,
+          4,
+          8,
+          16,
+          32,
+          64,
+          128,
+          256
+        ]
+      }
+    ]
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 13:41:22",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 8391.2,
+  "notes": []
+}

@@ -1,0 +1,42 @@
+{
+  "experiment": "e0_groundtruth",
+  "config": {
+    "dataset": {
+      "kind": "ann-benchmarks",
+      "name": "sift-128-euclidean",
+      "data_dir": "data"
+    },
+    "k": 100,
+    "faiss_check_queries": 1000
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-11-30 23:55:04",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 23.0,
+  "notes": [],
+  "results": {
+    "gt_seconds_or_cache": 0.6280749998986721,
+    "n": 1000000,
+    "d": 128,
+    "nq": 10000,
+    "k": 100,
+    "ref_exact_id_order_agreement": 0.980125,
+    "ref_set_agreement": 0.9998880000000001,
+    "queries_with_set_mismatch": 112,
+    "mismatching_queries_explained_by_ties": 112,
+    "max_rel_dist_error_vs_reference": 0.0,
+    "frac_queries_with_tie_at_k": 0.0218,
+    "faiss_flat_set_agreement": 1.0,
+    "numpy_exact_ms_per_query": 27.314772499958053,
+    "faiss_flat_ms_per_query_batched": 33.146244999952614
+  }
+}

@@ -1,0 +1,12 @@
+output: quick/e1_tradeoff
+# quick smoke version (synthetic, ~1 min)
+dataset: {kind: clustered, n: 20000, d: 32, n_queries: 500, n_clusters: 32, seed: 0}
+k: 10
+latency_queries: 200
+threads: 4
+indexes:
+  - {kind: faiss-hnsw, params: {M: 8, ef_construction: 64}, seeds: [0, 1], budgets: [10, 32, 128]}
+  - {kind: usearch-hnsw, params: {M: 8, ef_construction: 64}, budgets: [10, 32, 128]}
+  - {kind: faiss-ivfflat, params: {nlist: 128}, seeds: [0], budgets: [1, 4, 16]}
+  - {kind: faiss-ivfpq, params: {nlist: 128, m: 8}, budgets: [4, 16]}
+  - {kind: faiss-flat}

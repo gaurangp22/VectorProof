@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VectorProof: results explorer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap head">
+    <div>
+      <h1>VectorProof</h1>
+      <p class="sub">What mean recall hides: per-query reliability of approximate nearest-neighbour search</p>
+    </div>
+    <label class="ds">Dataset
+      <select id="dataset" aria-label="Dataset"></select>
+    </label>
+  </div>
+  <nav class="wrap" role="tablist" id="tabs">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="tails">Tails</button>
+    <button role="tab" data-tab="hardness">Hard queries</button>
+    <button role="tab" data-tab="resume">Restart vs resume</button>
+    <button role="tab" data-tab="monotone">Monotonicity</button>
+    <button role="tab" data-tab="conformal">Guarantees</button>
+    <button role="tab" data-tab="cert">Certification</button>
+    <button role="tab" data-tab="updates">Updates</button>
+  </nav>
+</header>
+
+<main class="wrap">
+  <!-- Overview -->
+  <section id="overview" class="tab">
+    <div class="tiles" id="tiles"></div>
+    <h2>Findings</h2>
+    <ol class="findings">
+      <li><b>Mean recall hides failures.</b> At mean recall@10 of 0.967, HNSW still misses more than two of ten neighbours for 2.4% of SIFT queries. A larger budget concentrates the rest in the hardest LID decile.</li>
+      <li><b>Restart-based escalation loses.</b> Re-searching hard-looking queries from scratch never beats a fixed budget at equal cost. A break-even argument shows the wasted first stage is structural.</li>
+      <li><b>HNSW search can be resumed losslessly.</b> Layer-0 search at a small beam is a prefix of the search at a larger beam. Resuming gives identical results at identical cost, and recall is monotone in the beam width. On SIFT, FAISS's bounded candidate queue breaks this for a few queries; on GloVe it never does.</li>
+      <li><b>With resumption, escalation wins.</b> The same signals that lose under restart beat fixed search in every test split. The best setting cuts the failure rate from 11.5% to 9.0% at equal cost. The random control never wins.</li>
+      <li><b>Conformal tail guarantees.</b> Monotone recall turns P(recall &ge; r*) &ge; 1&minus;&alpha; into a quantile of the required beam width, with no change to the index.</li>
+      <li><b>Certificates stay expensive.</b> Even the exact point-to-cell distance leaves almost every IVF cell open at d = 32.</li>
+    </ol>
+    <p class="note">Every number on this page is read from <code>data.js</code>, which <code>frontend/build_data.py</code> generates from the experiment outputs in <code>results/</code>. The work has not been peer-reviewed.</p>
+  </section>
+
+  <!-- Tails -->
+  <section id="tails" class="tab" hidden>
+    <div class="controls">
+      <label>Index <select id="t-index"></select></label>
+      <label>Budget <input type="range" id="t-budget" min="0" max="0" step="1"> <output id="t-budget-out"></output></label>
+      <label>Failure threshold &tau; <input type="range" id="t-tau" min="1" max="10" step="1" value="8"> <output id="t-tau-out"></output></label>
+    </div>
+    <div class="tiles" id="t-tiles"></div>
+    <div class="grid2">
+      <figure><figcaption>Distribution of per-query recall@10 (seed 0)</figcaption><div class="chart" id="t-hist"></div></figure>
+      <figure><figcaption>Failure rate P(recall@10 &lt; 0.8) against work, all indexes (log&ndash;log)</figcaption><div class="chart" id="t-curve"></div></figure>
+    </div>
+    <details><summary>Table view</summary><div id="t-table"></div></details>
+  </section>
+
+  <!-- Hardness -->
+  <section id="hardness" class="tab" hidden>
+    <div class="grid2">
+      <figure><figcaption>Share of all failing HNSW queries by LID decile (10 = hardest)</figcaption><div class="chart" id="h-lid"></div></figure>
+      <figure><figcaption>Detecting recall@10 &lt; 0.8 from a stage-0 search: AUROC (0.5 = chance)</figcaption>
+        <div class="controls inline"><label>Stage-0 ef <select id="h-ef0"><option>16</option><option>32</option><option>64</option></select></label></div>
+        <div class="chart" id="h-auroc"></div></figure>
+    </div>
+    <p class="note">Signals marked <i>free</i> come from the stage-0 result list itself. <i>Instability</i> compares the results at ef&#8320; and 2&middot;ef&#8320;, so it needs a second search, which resumption makes cheap. A <i>short walk</i> AUROC below 0.5 means failing queries do <i>more</i> work on this dataset.</p>
+  </section>
+
+  <!-- Restart vs resume -->
+  <section id="resume" class="tab" hidden>
+    <div class="controls">
+      <label>Cost model
+        <select id="r-mode"><option value="resume">resumption</option><option value="restart">restart</option></select></label>
+      <label>Metric
+        <select id="r-metric"><option value="gm">mean recall gain</option><option value="gf">failure-rate reduction (pp)</option></select></label>
+      <fieldset id="r-signals"><legend>Signals</legend></fieldset>
+    </div>
+    <div class="tiles" id="r-tiles"></div>
+    <figure><figcaption>Gain of each two-stage policy setting over fixed-ef search at the same mean cost (mean of 5 test splits). Above zero = the policy wins. Hover a point for its settings.</figcaption>
+      <div class="chart tall" id="r-chart"></div></figure>
+    <p class="note">Fixed baseline is measured at every integer ef from 10 to 160 on the same test splits (E6b). Under restart, escalated queries pay for both searches; under resumption they pay only for the larger one (Corollary 1 in the paper).</p>
+  </section>
+
+  <!-- Monotonicity -->
+  <section id="monotone" class="tab" hidden>
+    <div class="grid2">
+      <div>
+        <h2>Resumed vs fresh search</h2>
+        <div id="m-prefix"></div>
+      </div>
+      <div>
+        <h2>Which FAISS option breaks monotone recall?</h2>
+        <div id="m-variants"></div>
+        <p class="note">Every integer ef in [10, 128], all 10,000 queries. With an unbounded candidate queue a single violation remains. It is an exact distance tie, which the proposition excludes.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Conformal -->
+  <section id="conformal" class="tab" hidden>
+    <div class="controls">
+      <label>Target recall r* <select id="c-target"></select></label>
+      <label>Miscoverage &alpha; <select id="c-alpha"></select></label>
+    </div>
+    <div class="tiles" id="c-tiles"></div>
+    <figure><figcaption>Cost saving of each Mondrian setting relative to a single conformal ef at the same guarantee (mean over 20 splits). Hover for the setting.</figcaption>
+      <div class="chart" id="c-chart"></div></figure>
+  </section>
+
+  <!-- Certification -->
+  <section id="cert" class="tab" hidden>
+    <div class="grid2">
+      <figure><figcaption>Fraction of IVF cells scanned to certify exactness vs the fraction actually needed (Gaussian, n = 100k)</figcaption><div class="chart" id="x-dims"></div></figure>
+      <figure><figcaption>Why: distance from the query to a cell vs to the nearest point in it, relative to r&#8321;&#8320; (median over cells; Gaussian, n = 20k)</figcaption><div class="chart" id="x-ratio"></div></figure>
+    </div>
+    <div id="x-table"></div>
+  </section>
+
+  <!-- Updates -->
+  <section id="updates" class="tab" hidden>
+    <div class="controls"><label>Metric <select id="u-metric"><option value="fail">failure rate</option><option value="recall">mean recall@10</option><option value="reach">self-reachability</option></select></label></div>
+    <figure><figcaption>Native delete/insert churn vs explicit rebuild, 200k-point SIFT subset, ef = 16 / nprobe = 16 (mean over seeds)</figcaption><div class="chart" id="u-chart"></div></figure>
+  </section>
+</main>
+
+<footer class="wrap"><p>VectorProof research artifact. MIT licence. Not peer-reviewed.</p></footer>
+<div id="tip" role="tooltip" hidden></div>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

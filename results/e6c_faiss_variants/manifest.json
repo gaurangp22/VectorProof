@@ -1,0 +1,35 @@
+{
+  "experiment": "e6c_faiss_variants",
+  "config": {
+    "data": {
+      "kind": "ann-benchmarks",
+      "name": "sift-128-euclidean",
+      "data_dir": "data"
+    },
+    "hnsw": {
+      "M": 16,
+      "ef_construction": 200
+    },
+    "ef_min": 10,
+    "ef_max": 128,
+    "loop_check_ef": [
+      16,
+      64
+    ],
+    "n_control": 100
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 08:26:40",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 11316.5,
+  "notes": []
+}

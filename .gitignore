@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+*.egg-info/
+results/cache/
+results/logs/
+.claude/
+paper/after_glove.sh
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+LEARNING.md
+docs/ORAL_EXAM.md

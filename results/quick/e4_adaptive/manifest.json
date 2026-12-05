@@ -1,0 +1,135 @@
+{
+  "experiment": "e4_adaptive",
+  "config": {
+    "output": "quick/e4_adaptive",
+    "k": 10,
+    "ef_grid": [
+      10,
+      12,
+      16,
+      20,
+      24,
+      32,
+      40,
+      48,
+      64,
+      80,
+      96,
+      128,
+      160,
+      192,
+      256
+    ],
+    "detect_ef0": [
+      16,
+      32
+    ],
+    "detect_targets": [
+      0.8,
+      0.9
+    ],
+    "n_splits": 2,
+    "seed": 0,
+    "policies": {
+      "ef0": [
+        16,
+        24
+      ],
+      "ef1_mult": [
+        4,
+        8
+      ],
+      "rates": [
+        0.1,
+        0.3
+      ],
+      "combined_target": 0.9,
+      "stab_ef0": [
+        10,
+        16
+      ],
+      "stab_tau": [
+        0.8,
+        1.0
+      ],
+      "stab_efmax": [
+        160,
+        256
+      ],
+      "headline": {
+        "ef0": 16,
+        "ef1_mult": 8,
+        "rate": 0.2
+      }
+    },
+    "datasets": [
+      {
+        "label": "gauss32",
+        "data": {
+          "kind": "gaussian",
+          "n": 20000,
+          "d": 32,
+          "n_queries": 600,
+          "seed": 0
+        },
+        "hnsw": {
+          "M": 6,
+          "ef_construction": 40
+        },
+        "ivf": {
+          "params": {
+            "nlist": 128
+          },
+          "fixed_nprobe": [
+            1,
+            4,
+            16,
+            64
+          ],
+          "alphas": [
+            1.0,
+            0.7,
+            0.5
+          ],
+          "n_queries": 200
+        }
+      }
+    ],
+    "certificate_vs_dim": {
+      "dims": [
+        4,
+        16
+      ],
+      "n": 10000,
+      "n_queries": 100,
+      "ivf": {
+        "params": {
+          "nlist": 100
+        },
+        "fixed_nprobe": [
+          1,
+          8,
+          32
+        ],
+        "alphas": [
+          1.0,
+          0.5
+        ]
+      }
+    }
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-11-30 23:53:42",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 5.6,
+  "notes": []
+}

@@ -1,0 +1,5 @@
+bounded_queue,check_relative_distance,frac_queries_with_decrease,n_queries_with_decrease,n_decreasing_steps,mean_recall_ef_min,mean_recall_ef_max,mean_ndis_ef_min,mean_ndis_ef_max
+True,True,0.0,0,0,0.47609999775886536,0.8321900367736816,500.6313,2865.4303
+True,False,0.0,0,0,0.35089999437332153,0.8223298788070679,378.6505,2720.5418
+False,True,0.0,0,0,0.47609999775886536,0.8321999907493591,500.6313,2865.4846
+False,False,0.0,0,0,0.47609999775886536,0.8321999907493591,500.6313,2865.4846

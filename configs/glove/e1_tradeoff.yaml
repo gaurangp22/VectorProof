@@ -1,0 +1,14 @@
+# E1 on GloVe-100: HNSW (3 construction seeds) and IVF-Flat; no PQ.
+output: glove/e1_tradeoff
+dataset: {kind: ann-benchmarks, name: glove-100-angular, data_dir: data, normalize: true}
+k: 10
+latency_queries: 2000
+threads: 12
+indexes:
+  - kind: faiss-hnsw
+    params: {M: 16, ef_construction: 200}
+    seeds: [0, 1, 2]
+    budgets: [10, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512]
+  - kind: faiss-ivfflat
+    params: {nlist: 1024, train_size: 100000}
+    budgets: [1, 2, 4, 8, 16, 32, 64, 128, 256]

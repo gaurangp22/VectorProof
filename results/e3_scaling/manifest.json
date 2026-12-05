@@ -1,0 +1,113 @@
+{
+  "experiment": "e3_scaling",
+  "config": {
+    "threads": 12,
+    "dimension": {
+      "generators": [
+        "uniform",
+        "gaussian",
+        "clustered"
+      ],
+      "dims": [
+        4,
+        8,
+        16,
+        32,
+        64,
+        128,
+        256,
+        512
+      ],
+      "seeds": [
+        0,
+        1
+      ],
+      "n": 100000,
+      "n_queries": 1000,
+      "n_clusters": 64,
+      "indexes": [
+        {
+          "kind": "faiss-hnsw",
+          "params": {
+            "M": 16,
+            "ef_construction": 100
+          },
+          "budgets": [
+            16,
+            64,
+            256
+          ]
+        },
+        {
+          "kind": "faiss-ivfflat",
+          "params": {
+            "nlist": "sqrt"
+          },
+          "budgets": [
+            4,
+            16,
+            64
+          ]
+        }
+      ],
+      "sparse": {
+        "d": 1024,
+        "density": 0.01
+      }
+    },
+    "size": {
+      "dataset": {
+        "kind": "ann-benchmarks",
+        "name": "sift-128-euclidean",
+        "data_dir": "data"
+      },
+      "sizes": [
+        10000,
+        30000,
+        100000,
+        300000,
+        1000000
+      ],
+      "n_queries": 1000,
+      "indexes": [
+        {
+          "kind": "faiss-hnsw",
+          "params": {
+            "M": 16,
+            "ef_construction": 200
+          },
+          "budgets": [
+            16,
+            32,
+            64
+          ]
+        },
+        {
+          "kind": "faiss-ivfflat",
+          "params": {
+            "nlist": "sqrt"
+          },
+          "budgets": [
+            4,
+            16,
+            64
+          ]
+        }
+      ]
+    }
+  },
+  "environment": {
+    "python": "3.14.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+    "cpu_count": 12,
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "faiss": "1.16.0",
+    "usearch": "2.26.6",
+    "timestamp": "2026-12-05 01:43:24",
+    "ram_gb": 15.7
+  },
+  "wall_seconds": 1958.8,
+  "notes": []
+}
