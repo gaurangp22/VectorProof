@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What mean recall hides | Gaurang Pant</title>
+<meta name="description" content="Per-query reliability of approximate nearest-neighbour search: failure tails, lossless resumption of HNSW search, conformal recall guarantees and the limits of IVF certificates.">
+<meta name="author" content="Gaurang Pant">
+<meta property="og:title" content="What mean recall hides">
+<meta property="og:description" content="Per-query reliability of approximate nearest-neighbour search, with experiments on SIFT-1M and GloVe-100.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="figures/fig_tails.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<article>
+
+<header>
+  <p class="kicker">Vector search &middot; Research notes</p>
+  <h1>What mean recall hides</h1>
+  <p class="dek">Per-query reliability of approximate nearest-neighbour search: where the failures are, why re-searching them doesn't pay, and how resuming a search instead changes that.</p>
+  <p class="byline">Gaurang Pant &middot; School of Computer Science and Engineering, Galgotias University &middot; <time datetime="2026-12-05">5 December 2026</time></p>
+  <nav class="links">
+    <a href="https://github.com/gaurangp22/VectorProof">Code and data</a>
+    <a href="vectorproof.pdf">Full write-up with proofs (PDF)</a>
+    <a href="explorer/">Interactive results explorer</a>
+  </nav>
+</header>
+
+<p>An HNSW index with 0.967 mean recall still gets fewer than 8 of the 10 right neighbours for about 1 in 40 queries. Mean recall is the number everyone reports for vector search, and I spent the last few weeks looking at what it averages away.</p>
+
+<p>If you use vector search for RAG, deduplication or recommendations, you don't care about the average query. You care about the query that came back with the wrong documents. So I treated recall as a distribution over queries and asked three things. Which queries fail? Can we spend extra work on just those queries instead of raising the budget for everyone? And can we put a real guarantee on recall?</p>
+
+<p>This post walks through what I found. The full code, results and a longer write-up with proofs are on <a href="https://github.com/gaurangp22/VectorProof">GitHub</a>.</p>
+
+<h2>The setup</h2>
+
+<p>I used two standard benchmark sets from ANN-Benchmarks, plus synthetic data where I needed to control a property like dimension or clustering:</p>
+<ul>
+  <li><strong>SIFT-1M</strong>: 1 million 128-dimensional image descriptors, Euclidean distance.</li>
+  <li><strong>GloVe-100</strong>: about 1.2 million 100-dimensional word vectors, cosine distance.</li>
+</ul>
+<p>The indexes were FAISS HNSW and IVF (with and without product quantisation) and usearch HNSW for the update experiments. Ground truth comes from my own brute-force search in NumPy, which imports no ANN library. I checked it against the published reference neighbours. It agreed on 99.989% of SIFT neighbours, and every disagreement was an exact tie.</p>
+<p>For cost I counted distance computations instead of milliseconds. They are deterministic, so two policies can be compared without timing noise from my laptop. A query &ldquo;fails&rdquo; when it gets fewer than 8 of its 10 true neighbours (recall@10 below 0.8).</p>
+
+<h2>Mean recall hides a long tail</h2>
+
+<p>Near the recall levels people actually deploy at, the failure rate moves by orders of magnitude while the mean barely changes. Here is HNSW (M=16) on SIFT-1M:</p>
+
+<table>
+  <thead><tr><th>ef</th><th>Mean recall@10</th><th>Queries failing</th><th>Distance computations</th></tr></thead>
+  <tbody>
+    <tr><td>32</td><td>0.910</td><td>11.5%</td><td>795</td></tr>
+    <tr><td>64</td><td>0.967</td><td>2.4%</td><td>1,320</td></tr>
+    <tr><td>128</td><td>0.991</td><td>0.28%</td><td>2,290</td></tr>
+    <tr><td>256</td><td>0.998</td><td>0.02%</td><td>4,014</td></tr>
+  </tbody>
+</table>
+
+<figure class="wide">
+  <img src="figures/fig_tails.png" alt="Failure rate against mean recall and against work for HNSW, IVF-Flat and IVF-PQ on SIFT-1M" width="1400" loading="lazy">
+  <figcaption><b>Figure 1.</b> Failure rate P(recall@10 &lt; 0.8) against (a) mean recall and (b) distance computations per query, SIFT-1M. Near the recall levels used in practice (dotted line at 0.95), the failure rate changes by orders of magnitude while the mean barely moves.</figcaption>
+</figure>
+
+<p>At ef=64 about 240 of the 10,000 queries miss more than two neighbours, and at least one gets zero. These numbers barely moved across three builds of the index, so this isn't bad luck with one graph.</p>
+<p>GloVe is much harder. At ef=128 the mean is 0.83 and a quarter of queries fail.</p>
+<p><strong>Which queries fail?</strong> On SIFT, failures follow local intrinsic dimensionality (LID), a measure of how crowded a query's neighbourhood is. Raising ef fixes the easy queries first. At ef=16 the hardest 10% of queries hold 26% of failures, and at ef=64 they hold 65%. On GloVe the same trend is much weaker (17% to 28%), so I wouldn't treat this as a general law.</p>
+<p><strong>Can a query tell it is failing?</strong> Mostly yes. You can estimate LID from the distances a search already returns, with no ground truth. That estimate flags failing queries with an AUROC of about 0.9. Comparing the results of a search at ef and at 2&times;ef does even better, up to 0.96 on SIFT.</p>
+
+<figure class="wide">
+  <img src="figures/fig_hardness.png" alt="Share of failing queries per LID decile, and AUROC of failure-detection signals" width="1400" loading="lazy">
+  <figcaption><b>Figure 2.</b> (a) Share of failing HNSW queries in each LID decile on SIFT-1M; as ef grows, failures concentrate in the hardest decile. (b) How well signals from a cheap first search detect failing queries (AUROC; 0.5 is chance), with true LID as a reference.</figcaption>
+</figure>
+
+<h2>Re-searching hard queries from scratch doesn't pay</h2>
+
+<p>The obvious next step is a two-stage search. Search every query cheaply, flag the ones that look hard, and search those again with a bigger ef. I expected this to work, since the signals above are good.</p>
+<p>It didn't. My main policy searches everything at ef=16 and re-searches the riskiest 10% at ef=128. It costs about the same as plain ef=32 for everyone. Yet it loses 0.062 mean recall and has 12 percentage points more failing queries on SIFT. GloVe shows the same 0.062 drop. Across the full sweep of 1,000+ settings, no signal-driven policy beat a fixed budget in all five test splits. Even an oracle that knows the true recall gain only won in 11% of settings on SIFT.</p>
+<p>The reason is simple once you write it down. When you restart, the first cheap search is thrown away, so the escalated queries pay twice. And recall flattens as you spend more, so the extra work buys less than you would hope. With restarts, randomly picking which queries to escalate can never beat a fixed budget on mean recall. A real signal has to overcome both of those losses before it gains anything, and in my tests it never did.</p>
+
+<h2>HNSW search can be resumed for free</h2>
+
+<p>So what if the second search didn't start from scratch? This is the part I'm most happy with.</p>
+<p>On the bottom layer, HNSW runs a best-first search with a beam of width ef. I proved that a search with a small beam visits nodes in exactly the same order as a search with a bigger beam, up to the point where the small one stops. The bigger search just keeps going. In other words, the ef=16 search is a prefix of the ef=128 search.</p>
+<p>Two things follow from that:</p>
+<ol>
+  <li><strong>Resuming is lossless.</strong> If you keep the state of the small search (the visited nodes and their distances), you can continue it to a larger ef. You get exactly the result and exactly the cost of a fresh search at that ef. The first stage is no longer wasted.</li>
+  <li><strong>Recall never goes down as ef goes up</strong>, for every single query.</li>
+</ol>
+<p>The proof needs a few conditions. The upper-layer descent must reach the same entry point (it does, because it doesn't depend on ef). The candidate queue must not be cut off at ef. And no two distances can be exactly equal. I implemented a resumable version on top of FAISS's own graphs and checked it. Resumed and fresh searches matched in results and cost for 100% of checked queries on both datasets.</p>
+<p>In practice, FAISS caps its candidate queue at ef by default. On SIFT this breaks monotonicity for 16 of 10,000 queries, and turning the cap off removes all but one case (that one is an exact distance tie). On GloVe I found no violations at all.</p>
+<p>With resumption, the same signals that lost before now win. Informative signals beat fixed search in every test split for 9 to 21% of settings, while random escalation still never wins. On SIFT, searching at ef=24 and resuming the riskiest 30% to ef=48 cuts the failure rate from 11.5% to 9.0% at equal cost, about a 22% relative reduction. The gain in mean recall is small, but the tail improves noticeably.</p>
+
+<figure class="wide">
+  <img src="figures/fig_resume_sift1m.png" alt="Gain of two-stage policies over fixed ef at equal cost, under restart and under resumption" width="1400" loading="lazy">
+  <figcaption><b>Figure 3.</b> Gain of two-stage policies over fixed ef at the same mean cost on SIFT-1M, with (a) restart and (b) resumption. Top: mean recall; bottom: failure-rate reduction. Dots are individual settings, lines the best setting per cost bin. Under restart only the oracle rises above zero; under resumption the informative signals do and the random control does not.</figcaption>
+</figure>
+
+<h2>Putting a guarantee on recall</h2>
+
+<p>Because recall only goes up with ef, every query has a well-defined smallest ef that reaches a target recall. That turns &ldquo;guarantee recall&rdquo; into a question about one number per query, and conformal prediction answers it. Run a calibration set, take the right quantile of those per-query ef values, and you get a guarantee like &ldquo;at least 95% of queries reach recall 0.9&rdquo;. You don't have to change the index.</p>
+<p>It worked as advertised. Across 20 random calibration/test splits, average coverage was at or above the target in every setting. On SIFT, recall 0.9 for 95% of queries needs ef=80.</p>
+<p>I also tried separate budgets for low-risk and high-risk queries. With resumption this saved about 4% of the work. With restarts it cost 13 to 40% more, the same story as before. On GloVe, HNSW can't reach most targets even at ef=1024, so the guarantee only holds by falling back to exact search. There the risk bins earn their keep, because only the risky queries need the fallback, which saves 20 to 50% over exact search.</p>
+
+<figure>
+  <img src="figures/fig_conformal.png" alt="Cost saving of risk-binned conformal budgets relative to a single budget" width="700" loading="lazy">
+  <figcaption><b>Figure 4.</b> Cost saving of risk-binned (Mondrian) conformal budgets relative to a single conformal ef at the same guarantee, SIFT-1M, one point per setting (mean over 20 splits). Binning pays off only with resumption.</figcaption>
+</figure>
+
+<h2>Exactness certificates for IVF</h2>
+
+<p>For IVF indexes I tried the strongest kind of guarantee, a proof that the result is exactly right. The geometry of the partition gives a lower bound on how close any point in an unscanned cell can be. Once your k-th best distance is below that bound for every remaining cell, you're done.</p>
+<p>The certificates were always correct: zero wrong results across every run. They were also very expensive. On SIFT they scanned 64% of the cells when only 1.8% actually held a true neighbour. On GloVe they scanned 99% when 10% would have done.</p>
+<p>I expected tighter bounds to fix this, so I went all the way to the exact distance from the query to each cell. It barely helped. At d=32, a typical cell comes within 0.42&times; the neighbour radius of the query, but the closest actual point in that cell is 1.14&times; away. Bounds based on the shape of the cells can't see that gap. You'd need summaries of where the points sit inside each cell.</p>
+
+<figure class="wide">
+  <img src="figures/fig_certificate.png" alt="Anatomy of the IVF certification gap across dimensions" width="1400" loading="lazy">
+  <figcaption><b>Figure 5.</b> (a) Fraction of IVF cells scanned to certify an exact result versus the fraction actually needed, Gaussian data; markers show SIFT-1M and GloVe-100. (b) Cells left open by progressively stronger bounds, including the exact point-to-cell distance. (c) Median distance from the query to a cell and to the nearest point in it, relative to the 10th-neighbour distance.</figcaption>
+</figure>
+
+<h2>What surprised me, and what didn't hold up</h2>
+
+<p>A few things went differently from what I expected:</p>
+<ul>
+  <li><strong>I blamed the wrong thing at first.</strong> When I saw recall drop as ef increased on SIFT, I assumed ties in the distances. When I checked, none of the affected queries had a tie at rank 10. It took a separate experiment toggling FAISS's options one by one to find the capped queue.</li>
+  <li><strong>I nearly reported a cherry-picked number.</strong> My first conformal summary used the best setting per cell, up to a 9.8% saving. That setting was chosen on the test data, so I switched to the median and a setting fixed in advance.</li>
+  <li><strong>Some SIFT findings didn't replicate on GloVe.</strong> I ran GloVe afterwards specifically to check. The resumption result and the restart-loses result held up. The LID concentration and the FAISS queue issue were much weaker or absent.</li>
+  <li><strong>Updates hurt HNSW more than I expected.</strong> After replacing 200% of a 200k-point index through deletes and inserts, usearch HNSW dropped from 0.83 to 0.72 recall at ef=16. 4.3% of points could no longer be found by searching for themselves. A full rebuild was actually faster than the inserts.</li>
+</ul>
+
+<figure>
+  <img src="figures/fig_churn.png" alt="Failure rate and self-reachability under delete/insert churn" width="700" loading="lazy">
+  <figcaption><b>Figure 6.</b> Native delete/insert churn on a 200k-point SIFT subset (ef=16, nprobe=16). Left: failure rate. Right: share of HNSW points that a search for themselves can still find.</figcaption>
+</figure>
+
+<p>The limits are real too. This is two datasets of about a million points on one laptop. I haven't tested modern LLM embeddings, billion-scale indexes or disk-based indexes. My resumable search is written in Python on top of FAISS, so I measured it in distance computations, not wall-clock speed. And I didn't re-implement learned early-stopping methods like DARTH or Ada-ef to compare against. The prefix property should be compatible with them, but I haven't shown that.</p>
+
+<h2>Takeaways</h2>
+
+<p>If you build or benchmark vector search, here's what I'd take from this:</p>
+<ol>
+  <li><strong>Report the failure rate next to mean recall.</strong> The share of queries below 0.8 recall costs nothing extra to compute and shows differences the mean hides.</li>
+  <li><strong>If you escalate hard queries, resume, don't restart.</strong> For HNSW it costs nothing extra in results or work, and it's the difference between adaptive search losing and winning.</li>
+  <li><strong>Keep the full candidate queue if you rely on recall going up with ef.</strong> FAISS's default cap can break that, at least on SIFT.</li>
+  <li><strong>You can get a recall guarantee without touching the index</strong>, as long as your queries look like your calibration set. If they don't, that's exactly where HNSW does worst, so pair it with a check for unusual queries.</li>
+</ol>
+
+<p>Everything here can be reproduced from the repository: code, configs, per-query results, an <a href="explorer/">interactive results explorer</a>, and a <a href="vectorproof.pdf">longer PDF write-up</a> with the proofs. It's at <a href="https://github.com/gaurangp22/VectorProof">github.com/gaurangp22/VectorProof</a>. This hasn't been peer-reviewed, so if you spot a mistake, I'd like to hear about it.</p>
+
+<footer>
+  <p>&copy; 2026 Gaurang Pant. Code is MIT-licensed; see the <a href="https://github.com/gaurangp22/VectorProof">repository</a>.</p>
+</footer>
+
+</article>
+</body>
+</html>

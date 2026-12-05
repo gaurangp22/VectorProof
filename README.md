@@ -7,6 +7,9 @@ looks at recall per query instead: how many queries fail, which ones, whether a
 search can tell that it is failing, and whether spending extra work on those
 queries is better than raising the budget for everyone.
 
+Write-up: [What mean recall hides](https://gaurangp22.github.io/VectorProof/) (blog post,
+with a link to the [interactive results explorer](https://gaurangp22.github.io/VectorProof/explorer/)).
+
 Everything in this README, the paper and [REPORT.md](REPORT.md) is computed from
 the files in [`results/`](results/), which the code here produces. None of it has
 been peer-reviewed.
