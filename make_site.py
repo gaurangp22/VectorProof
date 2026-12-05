@@ -16,7 +16,7 @@ import pypdfium2 as pdfium
 
 ROOT = Path(__file__).resolve().parent
 SITE = ROOT / "docs"
-FIGS = ["fig_tails", "fig_hardness", "fig_resume_sift1m", "fig_conformal", "fig_certificate", "fig_churn"]
+FIGS = ["fig_tails", "fig_hardness", "fig_resume_sift1m", "fig_resume_glove100", "fig_conformal", "fig_certificate", "fig_churn"]
 
 
 def main():
